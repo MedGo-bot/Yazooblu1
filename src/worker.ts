@@ -773,7 +773,13 @@ export default {
         });
 
         if (!ttsRes.ok) {
-          return json({ error: 'ElevenLabs synthesis failed.' }, 502);
+          const errDetail = await ttsRes.text().catch(() => '');
+          return json(
+            {
+              error: `ElevenLabs synthesis failed (${ttsRes.status}): ${errDetail.slice(0, 200)}`,
+            },
+            502
+          );
         }
 
         const audioBuf = await ttsRes.arrayBuffer();
@@ -829,7 +835,13 @@ export default {
         );
 
         if (!ttsRes.ok) {
-          return json({ error: 'ElevenLabs synthesis failed.' }, 502);
+          const errDetail = await ttsRes.text().catch(() => '');
+          return json(
+            {
+              error: `ElevenLabs synthesis failed (${ttsRes.status}): ${errDetail.slice(0, 200)}`,
+            },
+            502
+          );
         }
 
         const audioBuf = await ttsRes.arrayBuffer();
