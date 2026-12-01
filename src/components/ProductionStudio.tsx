@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sparkles,
-  Layers,
   Send,
   Zap,
   CheckCircle2,
@@ -9,38 +8,50 @@ import {
   Copy,
   Check,
   ChevronRight,
-  ExternalLink,
-  MessageSquare,
   Compass,
   Save,
   RotateCcw,
-  Clock,
   Wand2,
   ShieldCheck,
   Loader2,
   Bot,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { BRANDS, BrandKey, Channel, ProductionPackage, CHANNEL_SPECS } from '../types';
 import { SocialCardCanvas } from './SocialCardCanvas';
 import { VoiceoverPlayer } from './VoiceoverPlayer';
 import { HookLibraryModal } from './HookLibraryModal';
 
-const DRAFT_STORAGE_KEY = 'yazooblu_studio_draft_v1';
+const ALL_CHANNELS: { value: Channel; label: string; badge: string }[] = [
+  { value: 'LinkedIn', label: 'LinkedIn', badge: '150-250w Longform' },
+  { value: 'X', label: 'X', badge: '<260 chars' },
+  { value: 'TikTok', label: 'TikTok', badge: 'Video + Hook Cue' },
+  { value: 'Bluesky', label: 'Bluesky', badge: '300 chars max' },
+  { value: 'Threads', label: 'Threads', badge: '300 chars max' },
+  { value: 'Pinterest', label: 'Pinterest', badge: '800 chars max' },
+  { value: 'Instagram', label: 'Instagram', badge: 'Visual + Caption' },
+  { value: 'YouTube', label: 'YouTube', badge: 'Paced Script' },
+  { value: 'Substack', label: 'Substack', badge: 'Editorial Thesis' },
+  { value: 'Facebook', label: 'Facebook', badge: 'Exec Briefing' },
+];
+
+const getStorageKey = (brandKey: BrandKey) => `yazooblu_studio_draft_${brandKey}_v2`;
 
 interface SavedStudioDraft {
   selectedBrandKey: BrandKey;
   selectedAudience: string;
-  selectedChannel: Channel;
+  selectedChannels: Channel[];
   topic: string;
   timestamp: number;
 }
 
-const loadSavedDraft = (): Partial<SavedStudioDraft> | null => {
+const loadSavedDraftForBrand = (brandKey: BrandKey): Partial<SavedStudioDraft> | null => {
   try {
-    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey(brandKey));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
+    if (parsed && typeof parsed === 'object' && parsed.selectedBrandKey === brandKey) {
       return parsed;
     }
   } catch (e) {
@@ -53,6 +64,7 @@ interface ProductionStudioProps {
   onDraftCreated: (draft: ProductionPackage) => void;
   latestDraft?: ProductionPackage | null;
   onNavigateToQueue: () => void;
+  initialBrandKey?: BrandKey;
   initialTopic?: string;
   initialChannel?: Channel;
 }
@@ -61,20 +73,17 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
   onDraftCreated,
   latestDraft,
   onNavigateToQueue,
+  initialBrandKey,
   initialTopic,
   initialChannel,
 }) => {
-  // Lazy initial state retrieval from localStorage
-  const [initialSaved] = useState<Partial<SavedStudioDraft> | null>(() => loadSavedDraft());
+  const startingBrandKey: BrandKey =
+    initialBrandKey && initialBrandKey in BRANDS ? initialBrandKey : 'fyrrion';
 
-  const [selectedBrandKey, setSelectedBrandKey] = useState<BrandKey>(() => {
-    if (initialSaved?.selectedBrandKey && initialSaved.selectedBrandKey in BRANDS) {
-      return initialSaved.selectedBrandKey as BrandKey;
-    }
-    return 'fyrrion';
-  });
-
+  const [selectedBrandKey, setSelectedBrandKey] = useState<BrandKey>(startingBrandKey);
   const brand = BRANDS[selectedBrandKey] || BRANDS['fyrrion'];
+
+  const initialSaved = loadSavedDraftForBrand(startingBrandKey);
 
   const [selectedAudience, setSelectedAudience] = useState<string>(() => {
     if (
@@ -87,10 +96,12 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     return brand?.audiences?.[0] || 'Enterprise Leadership';
   });
 
-  const [selectedChannel, setSelectedChannel] = useState<Channel>(() => {
-    if (initialChannel) return initialChannel;
-    if (initialSaved?.selectedChannel) return initialSaved.selectedChannel;
-    return 'LinkedIn';
+  const [selectedChannels, setSelectedChannels] = useState<Channel[]>(() => {
+    if (initialChannel) return [initialChannel];
+    if (Array.isArray(initialSaved?.selectedChannels) && initialSaved.selectedChannels.length > 0) {
+      return initialSaved.selectedChannels;
+    }
+    return ['LinkedIn'];
   });
 
   const [topic, setTopic] = useState<string>(() => {
@@ -101,12 +112,13 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     return brand?.sampleTopics?.[0] || 'Strategic Leadership & Market Disruption';
   });
 
+  // Track batch-generated drafts for the active brand in this session
+  const [batchDrafts, setBatchDrafts] = useState<ProductionPackage[]>([]);
+  const [activePreviewChannel, setActivePreviewChannel] = useState<Channel | null>(null);
+
   const [isHookModalOpen, setIsHookModalOpen] = useState(false);
   const [lastSavedTime, setLastSavedTime] = useState<Date | null>(() => {
-    if (initialSaved?.timestamp) {
-      return new Date(initialSaved.timestamp);
-    }
-    return null;
+    return initialSaved?.timestamp ? new Date(initialSaved.timestamp) : null;
   });
 
   const [autoSaveState, setAutoSaveState] = useState<'saved' | 'saving' | 'idle'>(() => {
@@ -119,7 +131,14 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
   const [copiedScript, setCopiedScript] = useState(false);
 
-  // Sync when initialTopic or initialChannel change from external props
+  // Sync if initialBrandKey changes from parent
+  useEffect(() => {
+    if (initialBrandKey && initialBrandKey in BRANDS && initialBrandKey !== selectedBrandKey) {
+      handleBrandChange(initialBrandKey);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBrandKey]);
+
   useEffect(() => {
     if (initialTopic) {
       setTopic(initialTopic);
@@ -128,14 +147,15 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
   }, [initialTopic]);
 
   useEffect(() => {
-    if (initialChannel) setSelectedChannel(initialChannel);
+    if (initialChannel) {
+      setSelectedChannels([initialChannel]);
+    }
   }, [initialChannel]);
 
-  // Keep ref up to date for timer and unmount cleanup
   const stateRef = useRef({
     selectedBrandKey,
     selectedAudience,
-    selectedChannel,
+    selectedChannels,
     topic,
   });
 
@@ -143,12 +163,11 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     stateRef.current = {
       selectedBrandKey,
       selectedAudience,
-      selectedChannel,
+      selectedChannels,
       topic,
     };
-  }, [selectedBrandKey, selectedAudience, selectedChannel, topic]);
+  }, [selectedBrandKey, selectedAudience, selectedChannels, topic]);
 
-  // Auto-save logic
   const saveDraftToStorage = useCallback(() => {
     try {
       const current = stateRef.current;
@@ -159,12 +178,12 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       const payload: SavedStudioDraft = {
         selectedBrandKey: current.selectedBrandKey,
         selectedAudience: current.selectedAudience,
-        selectedChannel: current.selectedChannel,
+        selectedChannels: current.selectedChannels,
         topic: current.topic,
         timestamp: now,
       };
 
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(getStorageKey(current.selectedBrandKey), JSON.stringify(payload));
       setLastSavedTime(new Date(now));
       setTimeout(() => {
         setAutoSaveState('saved');
@@ -175,7 +194,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     }
   }, []);
 
-  // Periodic auto-save every 4 seconds
   useEffect(() => {
     const timer = setInterval(() => {
       saveDraftToStorage();
@@ -187,7 +205,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     };
   }, [saveDraftToStorage]);
 
-  // Ensure progress is preserved if user closes tab or refreshes window
   useEffect(() => {
     const handleBeforeUnload = () => {
       saveDraftToStorage();
@@ -200,15 +217,14 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
   const handleClearDraft = () => {
     try {
-      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      localStorage.removeItem(getStorageKey(selectedBrandKey));
     } catch (e) {
       console.error(e);
     }
-    const defaultBrand = BRANDS['fyrrion'];
-    setSelectedBrandKey('fyrrion');
-    setSelectedAudience(defaultBrand?.audiences?.[0] || '');
-    setSelectedChannel('LinkedIn');
-    setTopic(defaultBrand?.sampleTopics?.[0] || '');
+    const currentBrand = BRANDS[selectedBrandKey] || BRANDS['fyrrion'];
+    setSelectedAudience(currentBrand?.audiences?.[0] || '');
+    setSelectedChannels(['LinkedIn']);
+    setTopic(currentBrand?.sampleTopics?.[0] || '');
     setLastSavedTime(null);
     setAutoSaveState('idle');
     setShowRestoredNotice(false);
@@ -219,30 +235,78 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
-  // When brand changes, update default audience and topic
   const handleBrandChange = (newKey: BrandKey) => {
     setSelectedBrandKey(newKey);
     const newBrand = BRANDS[newKey];
-    if (newBrand) {
-      setSelectedAudience(newBrand.audiences?.[0] || '');
-      setTopic(newBrand.sampleTopics?.[0] || '');
+    const savedForBrand = loadSavedDraftForBrand(newKey);
+
+    if (savedForBrand) {
+      setSelectedAudience(
+        savedForBrand.selectedAudience && newBrand?.audiences?.includes(savedForBrand.selectedAudience)
+          ? savedForBrand.selectedAudience
+          : newBrand?.audiences?.[0] || ''
+      );
+      setSelectedChannels(
+        Array.isArray(savedForBrand.selectedChannels) && savedForBrand.selectedChannels.length > 0
+          ? savedForBrand.selectedChannels
+          : ['LinkedIn']
+      );
+      setTopic(savedForBrand.topic || newBrand?.sampleTopics?.[0] || '');
+      setLastSavedTime(savedForBrand.timestamp ? new Date(savedForBrand.timestamp) : null);
+      setAutoSaveState(savedForBrand.timestamp ? 'saved' : 'idle');
+      setShowRestoredNotice(!!savedForBrand.topic && savedForBrand.topic !== newBrand?.sampleTopics?.[0]);
+    } else {
+      if (newBrand) {
+        setSelectedAudience(newBrand.audiences?.[0] || '');
+        setTopic(newBrand.sampleTopics?.[0] || '');
+      }
+      setSelectedChannels(['LinkedIn']);
+      setLastSavedTime(null);
+      setAutoSaveState('idle');
+      setShowRestoredNotice(false);
     }
-    setShowRestoredNotice(false);
+
+    // Clear batch drafts from previous brand so brands never bleed into preview
+    setBatchDrafts([]);
+    setActivePreviewChannel(null);
     setAiSuggestions([]);
     setAuditResult(null);
+    setError(null);
   };
 
-  // AI Brainstorm and Voice Audit state
+  const toggleChannel = (channel: Channel) => {
+    setSelectedChannels((prev) => {
+      if (prev.includes(channel)) {
+        return prev.length > 1 ? prev.filter((c) => c !== channel) : prev;
+      }
+      return [...prev, channel];
+    });
+  };
+
+  const handleSelectAllChannels = () => {
+    if (selectedChannels.length === ALL_CHANNELS.length) {
+      setSelectedChannels(['LinkedIn']);
+    } else {
+      setSelectedChannels(ALL_CHANNELS.map((c) => c.value));
+    }
+  };
+
   const [isBrainstorming, setIsBrainstorming] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
   const [isAuditing, setIsAuditing] = useState(false);
   const [auditResult, setAuditResult] = useState<{
-    compliance_score: number;
-    verdict: string;
-    identified_violations: string[];
-    critique: string;
+    compliance_score?: number;
+    score?: number;
+    verdict?: string;
+    status?: string;
+    identified_violations?: string[];
+    violations?: string[];
+    critique?: string;
+    summary?: string;
     surgical_rewrite?: string;
   } | null>(null);
+
+  const primaryChannel: Channel = selectedChannels[0] || 'LinkedIn';
 
   const handleBrainstormAngles = async () => {
     setIsBrainstorming(true);
@@ -251,6 +315,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       const res = await fetch('/api/ai/suggest-topics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           brand_key: selectedBrandKey,
           audience: selectedAudience,
@@ -277,9 +342,10 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       const res = await fetch('/api/ai/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           brand_key: selectedBrandKey,
-          channel: selectedChannel,
+          channel: primaryChannel,
           text: topic,
         }),
       });
@@ -296,10 +362,13 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
   };
 
   const handleDispatch = async () => {
+    if (selectedChannels.length === 0) return;
     setIsGenerating(true);
     setError(null);
     setPipelineStep(1);
-    setStatusMessage('1/3 Social Copywriter drafting native hooks & constraints...');
+    setStatusMessage(
+      `1/3 Social Copywriter drafting for ${brand.name} across ${selectedChannels.length} platform(s)...`
+    );
 
     const timer1 = setTimeout(() => {
       setPipelineStep(2);
@@ -312,33 +381,53 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     }, 1400);
 
     try {
-      const response = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          brand_key: selectedBrandKey,
-          audience: selectedAudience,
-          channel: selectedChannel,
-          topic,
-        }),
-      });
+      const generatedList: ProductionPackage[] = [];
+
+      for (let i = 0; i < selectedChannels.length; i++) {
+        const ch = selectedChannels[i];
+        setStatusMessage(
+          `Generating ${brand.name} package for ${ch} (${i + 1} of ${selectedChannels.length})...`
+        );
+
+        const response = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            brand_key: selectedBrandKey,
+            audience: selectedAudience,
+            channel: ch,
+            topic,
+          }),
+        });
+
+        const contentType = response.headers.get('content-type');
+        if (!response.ok || !contentType || !contentType.includes('application/json')) {
+          throw new Error(`Generation failed for ${ch} (${response.status})`);
+        }
+
+        const data = await response.json();
+        if (data?.draft) {
+          generatedList.push(data.draft);
+          onDraftCreated(data.draft);
+        }
+      }
 
       clearTimeout(timer1);
       clearTimeout(timer2);
 
-      const contentType = response.headers.get('content-type');
-      if (!response.ok || !contentType || !contentType.includes('application/json')) {
-        throw new Error(`Generation endpoint unavailable (${response.status})`);
+      if (generatedList.length > 0) {
+        setBatchDrafts(generatedList);
+        setActivePreviewChannel(generatedList[0].channel);
       }
 
-      const data = await response.json();
       setPipelineStep(4);
-      setStatusMessage('Production Package complete and routed to Human Approval Queue!');
-
-      if (data?.draft) {
-        onDraftCreated(data.draft);
-      }
+      setStatusMessage(
+        `${generatedList.length} ${brand.name} package(s) complete and routed to Human Approval Queue!`
+      );
     } catch (err: any) {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
       console.error(err);
       setError(err.message || 'Generation failed');
     } finally {
@@ -354,6 +443,30 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     setCopiedScript(true);
     setTimeout(() => setCopiedScript(false), 2000);
   };
+
+  // Strictly enforce brand isolation for Panel 2 Live Production Preview
+  const activePreviewDraft: ProductionPackage | null = (() => {
+    if (batchDrafts.length > 0) {
+      const matched = batchDrafts.find(
+        (d) =>
+          (d.brand_key === selectedBrandKey || d.brandKey === selectedBrandKey) &&
+          (!activePreviewChannel || d.channel === activePreviewChannel)
+      );
+      if (matched) return matched;
+    }
+    if (
+      latestDraft &&
+      (latestDraft.brand_key === selectedBrandKey || latestDraft.brandKey === selectedBrandKey)
+    ) {
+      return latestDraft;
+    }
+    return null;
+  })();
+
+  const auditVerdict = auditResult?.verdict || (auditResult?.status === 'passed' ? 'COMPLIANT' : 'WARNING');
+  const auditScore = auditResult?.compliance_score ?? auditResult?.score ?? 0;
+  const auditCritique = auditResult?.critique || auditResult?.summary || '';
+  const auditViolations = auditResult?.identified_violations || auditResult?.violations || [];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -379,7 +492,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             <div className="flex items-center gap-2">
               <div
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-neutral-950 border border-neutral-800 text-[11px] font-mono transition"
-                title="Draft inputs auto-save periodically to local storage to protect against unexpected navigation"
+                title="Draft inputs auto-save per brand to local storage"
               >
                 <span
                   className={`w-2 h-2 rounded-full transition-all ${
@@ -414,7 +527,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleClearDraft}
-                  title="Clear saved draft from local storage and reset fields"
+                  title="Clear saved draft for this brand and reset fields"
                   className="px-2 py-1 rounded-md bg-neutral-950 hover:bg-neutral-800 text-neutral-400 hover:text-rose-300 border border-neutral-800 hover:border-rose-900/40 text-[10px] font-mono transition cursor-pointer flex items-center gap-1"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -430,7 +543,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
-                  <strong>Draft Restored:</strong> Recovered your previous uncommitted editorial inputs from local storage.
+                  <strong>{brand.name} Draft Restored:</strong> Recovered your previous inputs for this brand.
                 </span>
               </div>
               <button
@@ -530,57 +643,73 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             </div>
           )}
 
-          {/* Form Fields: Audience & Channel */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-            <div>
-              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider block mb-1.5">
-                Target Audience Lane
+          {/* Target Audience Lane */}
+          <div className="mb-5">
+            <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider block mb-1.5">
+              Target Audience Lane
+            </label>
+            <select
+              value={selectedAudience}
+              onChange={(e) => setSelectedAudience(e.target.value)}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400/50 cursor-pointer"
+            >
+              {Array.isArray(brand?.audiences) &&
+                brand.audiences.filter(Boolean).map((aud, idx) => (
+                  <option key={idx} value={aud}>
+                    {aud}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          {/* Multi-Select Distribution Platforms (Checkboxes) */}
+          <div className="mb-5">
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider">
+                Distribution Platforms ({selectedChannels.length} Selected)
               </label>
-              <select
-                value={selectedAudience}
-                onChange={(e) => setSelectedAudience(e.target.value)}
-                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400/50 cursor-pointer"
+              <button
+                type="button"
+                onClick={handleSelectAllChannels}
+                className="text-[11px] font-mono text-amber-400 hover:text-amber-300 cursor-pointer"
               >
-                {Array.isArray(brand?.audiences) &&
-                  brand.audiences.filter(Boolean).map((aud, idx) => (
-                    <option key={idx} value={aud}>
-                      {aud}
-                    </option>
-                  ))}
-              </select>
+                {selectedChannels.length === ALL_CHANNELS.length ? 'Reset to LinkedIn' : 'Select All 10 Platforms'}
+              </button>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider block">
-                  Distribution Platform
-                </label>
-                {CHANNEL_SPECS[selectedChannel]?.charLimit && (
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
-                    Limit: {CHANNEL_SPECS[selectedChannel].charLimit} chars
-                  </span>
-                )}
-              </div>
-              <select
-                value={selectedChannel}
-                onChange={(e) => setSelectedChannel(e.target.value as Channel)}
-                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400/50 cursor-pointer"
-              >
-                <option value="LinkedIn">LinkedIn (150-250w Longform & Line Breaks)</option>
-                <option value="X">X (Under 260 chars Sharp Hook)</option>
-                <option value="TikTok">TikTok (Punchy Video Caption & Hook Cue)</option>
-                <option value="Bluesky">Bluesky (300 chars max • Intellectual Discourse)</option>
-                <option value="Threads">Threads (300 chars max • Provocative Debate)</option>
-                <option value="Pinterest">Pinterest (800 chars max • Visual SEO Guide)</option>
-                <option value="Instagram">Instagram (Visual Headline & Structured Caption)</option>
-                <option value="YouTube">YouTube (Paced Script & Retention Hook)</option>
-                <option value="Substack">Substack (Intellectual Editorial Thesis)</option>
-                <option value="Facebook">Facebook (Executive Community Briefing)</option>
-              </select>
-              <p className="text-[11px] text-neutral-400 mt-1.5 font-mono">
-                {CHANNEL_SPECS[selectedChannel]?.desc}
-              </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {ALL_CHANNELS.map((ch) => {
+                const checked = selectedChannels.includes(ch.value);
+                return (
+                  <button
+                    key={ch.value}
+                    type="button"
+                    onClick={() => toggleChannel(ch.value)}
+                    className={`p-2.5 rounded-xl border text-left transition flex items-start gap-2 cursor-pointer ${
+                      checked
+                        ? 'bg-amber-500/10 border-amber-500/50 text-white'
+                        : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700 hover:text-neutral-200'
+                    }`}
+                  >
+                    {checked ? (
+                      <CheckSquare className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <Square className="w-4 h-4 text-neutral-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{ch.label}</div>
+                      <div className="text-[10px] font-mono text-neutral-400 truncate">
+                        {ch.badge}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
+
+            <p className="text-[11px] text-neutral-400 mt-1.5 font-mono">
+              Primary spec preview: {CHANNEL_SPECS[primaryChannel]?.desc}
+            </p>
           </div>
 
           {/* Editorial Angle / Source Signal */}
@@ -633,7 +762,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                   className="text-xs font-mono text-amber-400 hover:text-amber-300 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  Browse Hook Library ({selectedChannel})
+                  Browse Hook Library ({primaryChannel})
                 </button>
               </div>
             </div>
@@ -654,7 +783,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono text-[11px] text-purple-300 font-semibold flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                    Proposed Editorial Angles:
+                    Proposed {brand.name} Editorial Angles:
                   </span>
                   <button
                     type="button"
@@ -689,7 +818,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             {auditResult && (
               <div
                 className={`p-3 rounded-xl border text-xs space-y-1.5 ${
-                  auditResult.verdict === 'COMPLIANT'
+                  auditVerdict === 'COMPLIANT'
                     ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-200'
                     : 'bg-rose-950/30 border-rose-800/50 text-rose-200'
                 }`}
@@ -697,7 +826,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] font-bold flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Audit Verdict: {auditResult.verdict} • Score: {auditResult.compliance_score}/100
+                    Audit Verdict: {auditVerdict} • Score: {auditScore}/100
                   </span>
                   <button
                     type="button"
@@ -707,13 +836,12 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                     Close
                   </button>
                 </div>
-                <p className="text-[11px] opacity-90">{auditResult.critique}</p>
-                {Array.isArray(auditResult.identified_violations) &&
-                  auditResult.identified_violations.length > 0 && (
-                    <div className="text-[10px] font-mono text-rose-300">
-                      Flagged: {auditResult.identified_violations.join('; ')}
-                    </div>
-                  )}
+                <p className="text-[11px] opacity-90">{auditCritique}</p>
+                {Array.isArray(auditViolations) && auditViolations.length > 0 && (
+                  <div className="text-[10px] font-mono text-rose-300">
+                    Flagged: {auditViolations.join('; ')}
+                  </div>
+                )}
                 {auditResult.surgical_rewrite && auditResult.surgical_rewrite !== topic && (
                   <div className="pt-1.5 border-t border-neutral-800/60 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-neutral-300 italic truncate">
@@ -735,7 +863,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             {Array.isArray(brand?.sampleTopics) && (
               <div>
                 <span className="text-[10px] font-mono text-neutral-400 block mb-1.5">
-                  Brand Core Archetype Anchors:
+                  {brand.name} Core Archetype Anchors:
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {brand.sampleTopics.filter(Boolean).map((sample, idx) => (
@@ -783,26 +911,27 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
           {/* Dispatch Button */}
           <button
             type="button"
-            disabled={isGenerating || !topic.trim()}
+            disabled={isGenerating || !topic.trim() || selectedChannels.length === 0}
             onClick={handleDispatch}
             className="w-full py-3.5 px-6 rounded-xl font-bold text-sm tracking-wide bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 text-neutral-950 hover:brightness-105 active:scale-[0.99] transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isGenerating ? (
               <>
                 <Sparkles className="w-4 h-4 animate-spin text-neutral-950" />
-                Executing Multi-Agent Editorial Pipeline...
+                Executing Multi-Agent Editorial Pipeline ({selectedChannels.length} Platforms)...
               </>
             ) : (
               <>
                 <Send className="w-4 h-4 text-neutral-950" />
-                Dispatch Agent Team (Copywriter + Voiceover + Visual)
+                Dispatch {brand.name} Agent Team ({selectedChannels.length}{' '}
+                {selectedChannels.length === 1 ? 'Platform' : 'Platforms'})
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* RIGHT COLUMN: Latest Generation Snapshot */}
+      {/* RIGHT COLUMN: Latest Generation Snapshot (Strictly Isolated to Active Brand) */}
       <div className="lg:col-span-5 space-y-6">
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-6 shadow-xl backdrop-blur-sm">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-neutral-800">
@@ -810,11 +939,16 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               <div className="p-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg">
                 <Bot className="w-4 h-4" />
               </div>
-              <h3 className="text-sm font-bold text-white tracking-wide">
-                2. Live Production Preview
-              </h3>
+              <div>
+                <h3 className="text-sm font-bold text-white tracking-wide">
+                  2. Live Production Preview
+                </h3>
+                <span className="text-[10px] font-mono text-neutral-400">
+                  Isolated to {brand.name}
+                </span>
+              </div>
             </div>
-            {latestDraft && (
+            {activePreviewDraft && (
               <button
                 type="button"
                 onClick={onNavigateToQueue}
@@ -825,28 +959,52 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             )}
           </div>
 
-          {latestDraft ? (
+          {/* Multi-channel switcher tabs when multiple platforms were dispatched */}
+          {batchDrafts.length > 1 && (
+            <div className="flex flex-wrap gap-1.5 mb-4 pb-3 border-b border-neutral-800/80">
+              {batchDrafts.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setActivePreviewChannel(d.channel)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition cursor-pointer ${
+                    activePreviewDraft?.id === d.id
+                      ? 'bg-amber-500 text-black font-bold'
+                      : 'bg-neutral-950 text-neutral-400 border border-neutral-800 hover:text-white'
+                  }`}
+                >
+                  {d.channel}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activePreviewDraft ? (
             <div className="space-y-4">
               {/* Draft Identity Header */}
               <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex items-center justify-between text-xs">
                 <div>
-                  <span className="font-mono text-neutral-400 block text-[10px]">Active Package ID</span>
-                  <span className="font-mono text-amber-400 font-bold">{latestDraft.id}</span>
+                  <span className="font-mono text-neutral-400 block text-[10px]">
+                    {activePreviewDraft.brand_name || brand.name}
+                  </span>
+                  <span className="font-mono text-amber-400 font-bold">{activePreviewDraft.id}</span>
                 </div>
                 <div className="text-right">
                   <span className="font-mono text-neutral-400 block text-[10px]">Channel Target</span>
-                  <span className="font-mono text-white font-bold">{latestDraft.channel}</span>
+                  <span className="font-mono text-white font-bold">{activePreviewDraft.channel}</span>
                 </div>
               </div>
 
               {/* Copywriter Hook Output */}
-              {latestDraft.socialCopy && (
+              {(activePreviewDraft.socialCopy || activePreviewDraft.post_body) && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs text-neutral-400">
                     <span className="font-mono uppercase text-[10px] font-semibold">Social Hook & Copy</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyText(latestDraft.socialCopy)}
+                      onClick={() =>
+                        handleCopyText(activePreviewDraft.socialCopy || activePreviewDraft.post_body || '')
+                      }
                       className="hover:text-white transition flex items-center gap-1 cursor-pointer text-[10px]"
                     >
                       {copiedScript ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
@@ -854,30 +1012,34 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                     </button>
                   </div>
                   <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-200 font-sans whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
-                    {latestDraft.socialCopy}
+                    {activePreviewDraft.socialCopy || activePreviewDraft.post_body}
                   </div>
                 </div>
               )}
 
               {/* Voiceover Component Integration */}
-              {latestDraft.voiceoverScript && (
+              {(activePreviewDraft.voiceoverScript || activePreviewDraft.voiceover_script) && (
                 <div className="space-y-1.5">
                   <span className="font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
                     Voiceover Pacing Script
                   </span>
-                  <VoiceoverPlayer script={latestDraft.voiceoverScript} />
+                  <VoiceoverPlayer
+                    script={activePreviewDraft.voiceoverScript || activePreviewDraft.voiceover_script || ''}
+                    brandKey={selectedBrandKey}
+                    brandName={brand.name}
+                  />
                 </div>
               )}
 
               {/* Social Card Visual Rendering */}
-              {latestDraft.cardText && (
+              {(activePreviewDraft.cardText || activePreviewDraft.visual_headline) && (
                 <div className="space-y-1.5">
                   <span className="font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
                     Card Visual
                   </span>
                   <SocialCardCanvas
-                    text={latestDraft.cardText}
-                    brandKey={latestDraft.brandKey || selectedBrandKey}
+                    text={activePreviewDraft.cardText || activePreviewDraft.visual_headline || ''}
+                    brandKey={selectedBrandKey}
                   />
                 </div>
               )}
@@ -886,9 +1048,9 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             <div className="py-12 text-center text-neutral-500 space-y-3">
               <Compass className="w-10 h-10 mx-auto text-neutral-700 animate-pulse" />
               <p className="text-xs">
-                No active production package generated yet.
+                No active production package generated for <strong className="text-neutral-300">{brand.name}</strong> yet.
                 <br />
-                Configure your directive and click <strong>Dispatch Agent Team</strong>.
+                Select your target platforms and click <strong>Dispatch {brand.name} Agent Team</strong>.
               </p>
             </div>
           )}
@@ -898,7 +1060,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       {/* Hook Library Modal */}
       {isHookModalOpen && (
         <HookLibraryModal
-          channel={selectedChannel}
+          channel={primaryChannel}
           onSelectHook={(hookText) => {
             setTopic(hookText);
             setIsHookModalOpen(false);
