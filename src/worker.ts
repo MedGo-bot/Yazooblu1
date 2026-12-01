@@ -792,7 +792,7 @@ export default {
         }
 
         const body = (await request.json().catch(() => null)) as
-          | { script?: string; voice_name?: string; style_prompt?: string }
+          | { script?: string; brand_key?: string; voice_name?: string; style_prompt?: string }
           | null;
 
         const cleanText = String(body?.script || '')
@@ -808,7 +808,7 @@ export default {
 
         const resolved = await resolveElevenLabsVoice(
           apiKey,
-          undefined,
+          body?.brand_key,
           body?.style_prompt,
           body?.voice_name
         );
