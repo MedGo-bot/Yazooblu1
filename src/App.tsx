@@ -79,7 +79,6 @@ export const App: React.FC = () => {
           if (isMounted && Array.isArray(rawData)) {
             const normalized = rawData.filter(Boolean).map(normalizePackage);
             setDrafts(normalized);
-            if (normalized.length > 0) setLatestDraft(normalized[0]);
           }
         }
       } catch (err) {
@@ -136,6 +135,13 @@ export const App: React.FC = () => {
   }
 
   const brandEntries = Object.entries(BRANDS);
+
+  // Scope latestDraft strictly to the active brand studio so brands never bleed into each other
+  const brandScopedLatestDraft = selectedBrandKey
+    ? (latestDraft && (latestDraft.brand_key === selectedBrandKey || latestDraft.brandKey === selectedBrandKey)
+        ? latestDraft
+        : drafts.find((d) => d.brand_key === selectedBrandKey || d.brandKey === selectedBrandKey) || null)
+    : null;
 
   return (
     <div className="min-h-screen bg-[#0b0b0c] text-neutral-100 font-sans antialiased selection:bg-amber-500/30">
@@ -310,7 +316,10 @@ export const App: React.FC = () => {
                   return (
                     <div
                       key={key}
-                      onClick={() => setSelectedBrandKey(key)}
+                      onClick={() => {
+                        setSelectedBrandKey(key);
+                        setLatestDraft(null);
+                      }}
                       className="group relative p-5 rounded-2xl bg-[#131315] border border-neutral-800/90 hover:border-amber-500/50 transition-all duration-300 cursor-pointer flex flex-col justify-between shadow-xl hover:shadow-2xl hover:shadow-amber-500/5"
                     >
                       <div>
@@ -385,8 +394,10 @@ export const App: React.FC = () => {
                 ← Back to All Sovereign Brand Portfolios
               </button>
               <ProductionStudio
+                key={selectedBrandKey}
+                initialBrandKey={selectedBrandKey as BrandKey}
                 onDraftCreated={handleDraftCreated}
-                latestDraft={latestDraft}
+                latestDraft={brandScopedLatestDraft}
                 onNavigateToQueue={() => setActiveTab('queue')}
               />
             </div>
