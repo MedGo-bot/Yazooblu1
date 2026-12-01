@@ -747,7 +747,7 @@ export default {
         });
       }
 
-      // ==================== ELEVENLABS VOICE ROUTE ====================
+      // ==================== ELEVENLABS VOICE ROUTES ====================
       if (pathname === '/api/voice/elevenlabs' && method === 'POST') {
         const apiKey = env.ELEVENLABS_API_KEY;
         if (!apiKey) {
@@ -782,6 +782,63 @@ export default {
           voiceName: resolved.voiceName,
           mimeType: 'audio/mpeg',
           audioBase64: arrayBufferToBase64(audioBuf),
+        });
+      }
+
+      if (pathname === '/api/ai/tts' && method === 'POST') {
+        const apiKey = env.ELEVENLABS_API_KEY;
+        if (!apiKey) {
+          return json({ error: 'ElevenLabs API key not configured.' }, 503);
+        }
+
+        const body = (await request.json().catch(() => null)) as
+          | { script?: string; voice_name?: string; style_prompt?: string }
+          | null;
+
+        const cleanText = String(body?.script || '')
+          .replace(/\[\d+:\d+-\d+:\d+[^\]]*\]/g, '')
+          .replace(/\[Music[^\]]*\]/gi, '')
+          .replace(/\[Tone[^\]]*\]/gi, '')
+          .replace(/"/g, '')
+          .trim();
+
+        if (!cleanText) {
+          return json({ error: 'Empty script' }, 400);
+        }
+
+        const resolved = await resolveElevenLabsVoice(
+          apiKey,
+          undefined,
+          body?.style_prompt,
+          body?.voice_name
+        );
+
+        const ttsRes = await fetch(
+          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(resolved.voiceId)}`,
+          {
+            method: 'POST',
+            headers: {
+              'xi-api-key': apiKey,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              text: cleanText.slice(0, 2500),
+              model_id: 'eleven_multilingual_v2',
+            }),
+          }
+        );
+
+        if (!ttsRes.ok) {
+          return json({ error: 'ElevenLabs synthesis failed.' }, 502);
+        }
+
+        const audioBuf = await ttsRes.arrayBuffer();
+        return json({
+          audioBase64: arrayBufferToBase64(audioBuf),
+          mimeType: 'audio/mpeg',
+          voiceName: resolved.voiceName,
+          voiceId: resolved.voiceId,
+          source: 'elevenlabs',
         });
       }
 
