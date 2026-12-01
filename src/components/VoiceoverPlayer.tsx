@@ -5,7 +5,6 @@ import {
   RotateCcw,
   Volume2,
   Mic,
-  Clock,
   Sparkles,
   Download,
   Loader2,
@@ -18,12 +17,9 @@ interface VoiceoverPlayerProps {
   brandName: string;
 }
 
-const GEMINI_VOICES = [
-  { id: 'Kore', label: 'Kore (Clear & Balanced)', desc: 'Executive neutrality, crisp inflection' },
-  { id: 'Fenrir', label: 'Fenrir (Deep & Resonant)', desc: 'Authoritative, low-frequency command' },
-  { id: 'Zephyr', label: 'Zephyr (Smooth & Stately)', desc: 'Boardroom diplomacy, measured cadence' },
-  { id: 'Puck', label: 'Puck (Dynamic & Sharp)', desc: 'High-urgency, kinetic delivery' },
-  { id: 'Charon', label: 'Charon (Grave & Deliberate)', desc: 'Crisis counsel, sober restraint' },
+const ELEVENLABS_PROFILES = [
+  { id: 'primary', label: 'Primary Brand Voice', desc: 'Assigned ElevenLabs brand signature voice' },
+  { id: 'Bill', label: 'Secondary / Deep Voice', desc: 'Deep, authoritative alternate register (Bill / Daniel)' },
 ];
 
 export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
@@ -32,18 +28,18 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
   brandName,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
-  const [rate, setRate] = useState(1.0);
+  const [rate] = useState(1.0);
   const [cleanText, setCleanText] = useState('');
-  const [selectedVoice, setSelectedVoice] = useState('Kore');
+  const [selectedVoice, setSelectedVoice] = useState('primary');
+  const [resolvedVoiceName, setResolvedVoiceName] = useState<string | null>(null);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [audioSource, setAudioSource] = useState<'gemini' | 'browser'>('browser');
+  const [audioSource, setAudioSource] = useState<'elevenlabs' | 'browser'>('elevenlabs');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    // Strip timestamps and music instructions for clean reading
     const textOnly = script
       .replace(/\[\d+:\d+-\d+:\d+[^\]]*\]/g, '')
       .replace(/\[Music[^\]]*\]/gi, '')
@@ -52,7 +48,6 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
       .trim();
     setCleanText(textOnly);
 
-    // Stop speaking when script changes
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -61,11 +56,12 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
     }
     setIsPlaying(false);
     setAudioUrl(null);
-  }, [script]);
+    setResolvedVoiceName(null);
+  }, [script, brandKey]);
 
-  // Generate Audio via Gemini 3.8 Flash-Lite TTS
-  const handleGenerateGeminiTTS = async () => {
+  const handleGenerateElevenLabsTTS = async (voiceOverride?: string) => {
     if (!cleanText) return;
+    const activeVoice = voiceOverride || selectedVoice;
     setIsSynthesizing(true);
     setErrorMsg(null);
 
@@ -73,35 +69,33 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
       const res = await fetch('/api/ai/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           script: cleanText,
-          voice_name: selectedVoice,
-          style_prompt: `Voiceover direction for ${brandName}. Authoritative, disciplined, measured, non-dramatic pacing.`,
+          brand_key: brandKey,
+          voice_name: activeVoice === 'primary' ? undefined : activeVoice,
+          style_prompt: `Voiceover direction for ${brandName} (${brandKey}). Authoritative, disciplined, measured, non-dramatic pacing.`,
         }),
       });
 
-      if (!res.ok) {
-        throw new Error('Gemini TTS server returned an error');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.audioBase64) {
+        throw new Error(data?.error || 'ElevenLabs TTS server returned an error');
       }
 
-      const data = await res.json();
-      if (data.audioBase64) {
-        const url = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
-        setAudioUrl(url);
-        setAudioSource('gemini');
+      const url = `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`;
+      setAudioUrl(url);
+      setAudioSource('elevenlabs');
+      setResolvedVoiceName(data.voiceName || 'ElevenLabs Neural');
 
-        // Play newly generated audio
-        if (audioRef.current) {
-          audioRef.current.src = url;
-          audioRef.current.play();
-          setIsPlaying(true);
-        }
-      } else {
-        throw new Error('No audio payload received');
+      if (audioRef.current) {
+        audioRef.current.src = url;
+        await audioRef.current.play();
+        setIsPlaying(true);
       }
     } catch (err: any) {
-      console.warn('Gemini TTS error, falling back to browser synthesis:', err);
-      setErrorMsg('Gemini Studio TTS currently utilizing browser fallback synthesis.');
+      console.warn('ElevenLabs TTS error, falling back to browser synthesis:', err);
+      setErrorMsg(`${err?.message || 'ElevenLabs synthesis unavailable'} — using browser fallback.`);
       handleBrowserSpeak();
     } finally {
       setIsSynthesizing(false);
@@ -152,7 +146,8 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
       return;
     }
 
-    handleBrowserSpeak();
+    // Synthesize via ElevenLabs on first Audition click if audio hasn't been generated yet
+    handleGenerateElevenLabsTTS();
   };
 
   const handleReset = () => {
@@ -166,12 +161,10 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
     setIsPlaying(false);
   };
 
-  // Parse script sections
   const sections = script.split(/(?=\[\d+:\d+-\d+:\d+)/g).filter(Boolean);
 
   return (
     <div className="rounded-xl bg-neutral-900/90 border border-neutral-800 p-4 text-neutral-200 space-y-3.5">
-      {/* Hidden audio element for Gemini WAV playback */}
       <audio
         ref={audioRef}
         onEnded={() => setIsPlaying(false)}
@@ -190,11 +183,11 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
               </h4>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-300 border border-purple-500/20 flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-purple-400" />
-                Gemini 3.8 Flash-Lite TTS
+                ElevenLabs Neural TTS
               </span>
             </div>
             <span className="text-[11px] text-neutral-400">
-              Cadenced vocal direction with timestamp cueing and AI neural audio synthesis
+              Cadenced vocal direction with brand-calibrated ElevenLabs neural synthesis
             </span>
           </div>
         </div>
@@ -202,10 +195,10 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
         {/* Audio Controls */}
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
-            onClick={handleGenerateGeminiTTS}
+            onClick={() => handleGenerateElevenLabsTTS()}
             disabled={isSynthesizing}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md transition cursor-pointer disabled:opacity-50"
-            title="Synthesize studio-quality voiceover audio using Gemini 3.8 Flash-Lite TTS"
+            title="Synthesize studio-quality voiceover audio using ElevenLabs"
           >
             {isSynthesizing ? (
               <>
@@ -213,14 +206,15 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" /> AI Studio Voice
+                <Sparkles className="w-3.5 h-3.5" /> ElevenLabs Voice
               </>
             )}
           </button>
 
           <button
             onClick={handleTogglePlay}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+            disabled={isSynthesizing}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
               isPlaying
                 ? 'bg-amber-500 text-black hover:bg-amber-400'
                 : 'bg-emerald-500 text-black hover:bg-emerald-400 shadow-lg'
@@ -250,9 +244,9 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
           {audioUrl && (
             <a
               href={audioUrl}
-              download={`${brandKey}-voiceover-${Date.now()}.wav`}
+              download={`${brandKey}-voiceover-${Date.now()}.mp3`}
               className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-purple-300 hover:text-white transition cursor-pointer flex items-center gap-1 text-xs"
-              title="Download Synthesized WAV Audio"
+              title="Download Synthesized MP3 Audio"
             >
               <Download className="w-3.5 h-3.5" />
             </a>
@@ -260,16 +254,19 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
         </div>
       </div>
 
-      {/* Gemini Voice Persona Selector */}
+      {/* ElevenLabs Brand Voice Selector */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider mr-1">
-          Neural Voice:
+          ElevenLabs Profile:
         </span>
-        {GEMINI_VOICES.map((v) => (
+        {ELEVENLABS_PROFILES.map((v) => (
           <button
             key={v.id}
             type="button"
-            onClick={() => setSelectedVoice(v.id)}
+            onClick={() => {
+              setSelectedVoice(v.id);
+              setAudioUrl(null);
+            }}
             className={`px-2 py-1 rounded-md text-[11px] font-mono transition cursor-pointer ${
               selectedVoice === v.id
                 ? 'bg-purple-950/80 border border-purple-500/50 text-purple-200'
@@ -277,12 +274,12 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
             }`}
             title={v.desc}
           >
-            {v.id}
+            {v.label}
           </button>
         ))}
         {audioUrl && (
           <span className="ml-auto text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-            <Check className="w-3 h-3" /> WAV Ready ({selectedVoice})
+            <Check className="w-3 h-3" /> MP3 Ready ({resolvedVoiceName || brandName})
           </span>
         )}
       </div>
@@ -324,9 +321,9 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
         <div className="mt-3 flex items-center gap-1.5 justify-center py-1.5 bg-black/40 rounded-lg border border-purple-900/30">
           <span className="text-[10px] font-mono text-purple-400 mr-2 flex items-center gap-1">
             <Volume2 className="w-3 h-3 animate-pulse" />
-            {audioSource === 'gemini'
-              ? `GEMINI 3.8 NEURAL (${selectedVoice.toUpperCase()}) ACTIVE`
-              : 'NARRATING LIVE'}
+            {audioSource === 'elevenlabs'
+              ? `ELEVENLABS (${(resolvedVoiceName || brandName).toUpperCase()}) ACTIVE`
+              : 'NARRATING LIVE (BROWSER FALLBACK)'}
           </span>
           {[40, 75, 90, 60, 100, 45, 80, 65, 95, 30, 85, 50, 70, 85, 45].map((h, i) => (
             <span
