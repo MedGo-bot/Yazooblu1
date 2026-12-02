@@ -71,20 +71,19 @@ export interface BrandConfig {
   tagline?: string;
   description?: string;
   primaryChannels?: SocialPlatform[];
-  colors?: { primary: string; accent: string; bg?: string };
-  palette: BrandPalette;
-  archetype: string;
-  posture: string;
-  lexicon: string[];
-  negativeConstraints: string;
+  colors?: { primary: string; accent: string; secondary?: string; bg?: string };
+  palette?: BrandPalette;
+  archetype?: string;
+  posture?: string;
+  lexicon?: string[];
+  negativeConstraints?: string;
   forbiddenWords?: string[];
-  audiences: string[];
-  sampleTopics: string[];
+  audiences?: string[];
+  sampleTopics?: string[];
   pictureRules?: any;
   videoRules?: any;
 }
 
-// Default Fallback Palette to eliminate undefined color lookups
 const DEFAULT_PALETTE: BrandPalette = {
   bg: '#0a0a0a',
   cardBg: '#171717',
@@ -98,12 +97,116 @@ const DEFAULT_PALETTE: BrandPalette = {
   textRgb: [255, 255, 255],
 };
 
+// Sovereign brand persona metadata so every studio card renders its true archetype and voice rules
+const BRAND_PERSONA_DEFAULTS: Record<
+  string,
+  {
+    archetype: string;
+    posture: string;
+    lexicon: string[];
+    negativeConstraints: string;
+    audiences: string[];
+    sampleTopics: string[];
+  }
+> = {
+  bes_outkast: {
+    archetype: 'Sartorial Connoisseur / Cultural Critic',
+    posture: 'Textural, elevated, cinematic, and authoritative—framing bespoke tailoring as executive armor.',
+    lexicon: ['Worsted Wool', 'Roped Shoulder', 'Sharkskin Twill', 'Sartorial Armor', 'Tactile Precision'],
+    negativeConstraints: 'Never use fast-fashion or street gossip slang ("drip", "outfit check", "steal the look").',
+    audiences: ['C-Suite Executives & Founders', 'Bespoke Tailoring Patrons', 'Cultural & Power Analysts'],
+    sampleTopics: [
+      'Why bespoke tailoring operates as psychological armor in high-stakes negotiations',
+      'Fabric architecture: evaluating worsted wool weight and roped shoulder construction',
+    ],
+  },
+  bhw_pr: {
+    archetype: 'Sovereign Strategist / Crisis Counsel',
+    posture: 'Institutional, discreet, calculated, and measured authority.',
+    lexicon: ['Narrative Architecture', 'Institutional Risk', 'Strategic Silence', 'Crisis Perimeter', 'Asymmetry'],
+    negativeConstraints: 'Never use consumer PR slang ("buzz", "viral", "PR stunts", "influencer").',
+    audiences: ['Corporate Boards & General Counsel', 'Public Policy & Civic Leaders', 'Institutional Founders'],
+    sampleTopics: [
+      'Securing the crisis perimeter before media narratives harden into regulatory risk',
+      'Why strategic silence outperforms reactive press releases in institutional disputes',
+    ],
+  },
+  nuecofab: {
+    archetype: 'Clean-Tech & Bio-Conversion Engineer / Industrial Pragmatist',
+    posture: 'Analytical, spec-driven, and operationally grounded across textile-to-biofuel conversion, BTM energy software, waste management software, and sodium-ion battery storage.',
+    lexicon: [
+      'Textile-to-Biofuel Conversion',
+      'Anaerobic Bio-Feedstock',
+      'Commercial BTM Energy Software',
+      'Waste Management Software',
+      'Sodium-Ion Battery Storage',
+    ],
+    negativeConstraints: 'Never use ungrounded greenwashing buzzwords ("save the planet", "eco-friendly").',
+    audiences: [
+      'Commercial Fleet & Depot Operators (BTM Energy & Sodium Storage)',
+      'Municipal & Industrial Waste Management Directors',
+      'Textile Manufacturers & EPR Compliance Leads',
+    ],
+    sampleTopics: [
+      'Converting end-of-life textile waste into commercial biofuel and agricultural bio-feedstock',
+      'Eliminating fleet peak-demand charges with BTM energy software and sodium-ion battery storage',
+      'Waste management software for verifiable textile and commercial feedstock diversion',
+    ],
+  },
+  porch_md: {
+    archetype: 'Forensic Restorative Specialist / Digital Health Architect',
+    posture: 'Empathetic, evidentiary, clinical, and premises-safety focused.',
+    lexicon: ['Two-Way EPR', 'Clinical Telemetry', 'Environmental Burden', 'Air-Pathway Integrity', 'AWS GovCloud'],
+    negativeConstraints: 'Never sound like a slapdash DIY flipper or unvetted holistic cure ("curb appeal", "miracle detox").',
+    audiences: ['Physicians & Clinical Practices', 'Healthcare Administrators', 'Patients & Preventive Care Advocates'],
+    sampleTopics: [
+      'Closing diagnostic gaps with two-way Electronic Patient Records and real-time telemedicine',
+      'Evaluating environmental burden and indoor air-pathway integrity in patient recovery',
+    ],
+  },
+  fyrrion: {
+    archetype: 'Mission-Critical Threat Hunter / Zero-Trust Architect',
+    posture: 'Vigilant, stark, telemetry-driven, and grounded in command-line reality.',
+    lexicon: ['Telemetry Fidelity', 'Zero-Trust Architecture', 'TLS 1.3', 'AES-256', 'Dwell Time'],
+    negativeConstraints: 'Never use marketing security buzz ("cyber ninja", "hackers beware", "silver bullet").',
+    audiences: ['Healthcare & Retail CISOs', 'IT Infrastructure Directors', 'Compliance & Risk Officers'],
+    sampleTopics: [
+      'Reducing attacker dwell time through high-fidelity telemetry and zero-trust segmentation',
+      'Enforcing AES-256 and end-to-end TLS 1.3 across distributed healthcare and retail endpoints',
+    ],
+  },
+  creatives: {
+    archetype: 'Kinetic Cultural Architect / Creative Guild Steward',
+    posture: 'Fluid, bold, internationally conscious, and multidisciplinary.',
+    lexicon: ['Spatial Rhythm', 'Cross-Disciplinary Syntax', 'Creative Equity', 'Grant Architecture', 'Resonance'],
+    negativeConstraints: 'Never use commercial agency jargon ("growth hacking", "content creator", "design hacks").',
+    audiences: ['Independent Artists & Guild Members', 'Cultural Grant Foundations', 'Commissioning Institutions'],
+    sampleTopics: [
+      'Building sustainable grant and commissioning pipelines for independent multidisciplinary artists',
+      'Why cross-disciplinary creative guilds outperform transactional gig marketplaces',
+    ],
+  },
+  hilton_head: {
+    archetype: 'Enterprise Statesman / Boardroom Chair',
+    posture: 'Stately, peer-to-peer, and focused on long-horizon governance.',
+    lexicon: ['Fiduciary Foresight', 'Stewardship', 'Capital Architecture', 'Macro-Coherence', 'Board Composition'],
+    negativeConstraints: 'Never sound like startup hustle culture ("10x your team", "grindset", "fail fast").',
+    audiences: ['Summit Delegates & C-Suite Peers', 'Institutional Capital Allocators', 'Board Directors'],
+    sampleTopics: [
+      'Fiduciary foresight and capital architecture ahead of the October 2027 Hilton Head Leadership Summit',
+      'Board composition and macro-coherence during multi-year industrial transitions',
+    ],
+  },
+};
+
 // Normalize every brand in the registry on module load
 export const BRANDS: Record<string, BrandConfig> = ((ALL_BRANDS as any[]) || []).reduce((acc, rawBrand) => {
   if (!rawBrand || !rawBrand.key) return acc;
 
+  const defaults = BRAND_PERSONA_DEFAULTS[rawBrand.key];
   const accentColor = rawBrand.palette?.accent || rawBrand.colors?.accent || '#f59e0b';
   const bgColor = rawBrand.palette?.bg || rawBrand.colors?.bg || '#0a0a0a';
+  const secondaryColor = rawBrand.palette?.secondary || rawBrand.colors?.secondary || '#3b82f6';
 
   acc[rawBrand.key] = {
     ...rawBrand,
@@ -112,13 +215,26 @@ export const BRANDS: Record<string, BrandConfig> = ((ALL_BRANDS as any[]) || [])
       ...(rawBrand.palette || {}),
       accent: accentColor,
       bg: bgColor,
+      secondary: secondaryColor,
     },
-    archetype: rawBrand.archetype || 'Sovereign Leader',
-    posture: rawBrand.posture || 'Authoritative & Strategic',
-    lexicon: Array.isArray(rawBrand.lexicon) ? rawBrand.lexicon : ['Strategy', 'Leadership'],
-    negativeConstraints: rawBrand.negativeConstraints || 'Avoid ungrounded marketing buzzwords.',
-    audiences: Array.isArray(rawBrand.audiences) && rawBrand.audiences.length > 0 ? rawBrand.audiences : ['Executive Leadership'],
-    sampleTopics: Array.isArray(rawBrand.sampleTopics) && rawBrand.sampleTopics.length > 0 ? rawBrand.sampleTopics : ['Strategic Leadership'],
+    archetype: rawBrand.archetype || defaults?.archetype || rawBrand.tagline || 'Brand Studio',
+    posture: rawBrand.posture || defaults?.posture || rawBrand.description || 'Authoritative & Strategic',
+    lexicon:
+      Array.isArray(rawBrand.lexicon) && rawBrand.lexicon.length > 0
+        ? rawBrand.lexicon
+        : defaults?.lexicon || ['Strategy', 'Leadership'],
+    negativeConstraints:
+      rawBrand.negativeConstraints ||
+      defaults?.negativeConstraints ||
+      'Avoid ungrounded marketing buzzwords.',
+    audiences:
+      Array.isArray(rawBrand.audiences) && rawBrand.audiences.length > 0
+        ? rawBrand.audiences
+        : defaults?.audiences || ['Executive Leadership'],
+    sampleTopics:
+      Array.isArray(rawBrand.sampleTopics) && rawBrand.sampleTopics.length > 0
+        ? rawBrand.sampleTopics
+        : defaults?.sampleTopics || ['Strategic Leadership'],
   };
   return acc;
 }, {} as Record<string, BrandConfig>);
@@ -126,7 +242,7 @@ export const BRANDS: Record<string, BrandConfig> = ((ALL_BRANDS as any[]) || [])
 export interface ProductionPackage {
   id: string;
   brand_key: BrandKey;
-  brandKey: BrandKey; // Guaranteed alias
+  brandKey: BrandKey;
   brand_name: string;
   channel: Channel;
   audience: string;
@@ -135,11 +251,11 @@ export interface ProductionPackage {
   hook_options: string[];
   selected_hook?: string;
   post_body: string;
-  socialCopy: string; // Guaranteed alias
+  socialCopy: string;
   voiceover_script: string;
-  voiceoverScript: string; // Guaranteed alias
+  voiceoverScript: string;
   visual_headline: string;
-  cardText: string; // Guaranteed alias
+  cardText: string;
   image_prompt: string;
   image_card_data?: string;
   photo_url?: string;
@@ -153,9 +269,6 @@ export interface ProductionPackage {
   scheduled_at?: string;
 }
 
-/**
- * Helper function to normalize raw production packages coming from backend API
- */
 export function normalizePackage(raw: any): ProductionPackage {
   const bKey = raw.brand_key || raw.brandKey || 'fyrrion';
   const bodyText = raw.post_body || raw.socialCopy || '';
