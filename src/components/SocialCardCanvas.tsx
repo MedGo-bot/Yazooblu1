@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Copy, Check, Sparkles } from 'lucide-react';
+import { Download, Copy, Check, Sparkles, Video, Image as ImageIcon } from 'lucide-react';
 import { BRANDS, BrandKey } from '../types';
 
 interface SocialCardCanvasProps {
   brandKey: BrandKey;
-  headline: string;
+  headline?: string;
+  text?: string;
+  photoUrl?: string;
+  aiImageData?: string;
+  videoUrl?: string;
   width?: number;
   height?: number;
   className?: string;
@@ -14,6 +18,10 @@ interface SocialCardCanvasProps {
 export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
   brandKey,
   headline,
+  text,
+  photoUrl,
+  aiImageData,
+  videoUrl,
   width = 1080,
   height = 1080,
   className = '',
@@ -22,21 +30,52 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [loadedBgImage, setLoadedBgImage] = useState<HTMLImageElement | null>(null);
 
-  // Safe Brand Resolution
-  const brand = BRANDS[brandKey] || BRANDS.bes_outkast || BRANDS.bhw_pr || Object.values(BRANDS)[0] || ({} as any);
+  const resolvedHeadline = (headline || text || '').trim();
+  const activeImageSrc = aiImageData || photoUrl || '';
 
-  // Resilient Design Tokens with Strict Defaults
+  const brand =
+    BRANDS[brandKey] ||
+    BRANDS.bes_outkast ||
+    BRANDS.bhw_pr ||
+    Object.values(BRANDS)[0] ||
+    ({} as any);
+
   const accent = brand?.palette?.accent || brand?.colors?.accent || '#D97706';
   const bg = brand?.palette?.bg || brand?.colors?.primary || '#0F172A';
   const secondary = brand?.palette?.secondary || brand?.colors?.secondary || '#4B5563';
-  const text = brand?.palette?.text || '#F8FAFC';
+  const textColor = brand?.palette?.text || '#F8FAFC';
   const brandName = brand?.name || 'Sovereign Brand';
   const brandKeyStr = (brand?.key || brandKey || 'BRAND').toString();
   const archetypeStr = (brand?.archetype || 'SOVEREIGN DIRECTIVE').toString();
-  const lexiconList: string[] = Array.isArray(brand?.lexicon) && brand.lexicon.length > 0 
-    ? brand.lexicon 
-    : ['STRATEGIC AUTHORITY', 'EXECUTIVE INTEGRITY'];
+  const lexiconList: string[] =
+    Array.isArray(brand?.lexicon) && brand.lexicon.length > 0
+      ? brand.lexicon
+      : ['STRATEGIC AUTHORITY', 'EXECUTIVE INTEGRITY'];
+
+  // Load Pixabay or Gemini AI background image with CORS support for PNG export
+  useEffect(() => {
+    if (!activeImageSrc) {
+      setLoadedBgImage(null);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!cancelled) setLoadedBgImage(img);
+    };
+    img.onerror = () => {
+      if (!cancelled) setLoadedBgImage(null);
+    };
+    img.src = activeImageSrc;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeImageSrc]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -44,170 +83,198 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Set internal resolution
     canvas.width = width;
     canvas.height = height;
 
-    // Background gradient with subtle secondary depth
+    // 1. Base Brand Gradient
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
     bgGrad.addColorStop(0, bg);
     bgGrad.addColorStop(0.7, bg);
-    bgGrad.addColorStop(1, `${secondary}35`);
+    bgGrad.addColorStop(1, `${secondary}45`);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle modern geometric background texture / watermarks
-    ctx.save();
-    ctx.strokeStyle = `${accent}12`;
-    ctx.lineWidth = 1;
-    // Grid lines
-    for (let x = 100; x < width; x += 120) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
+    // 2. Render Pixabay / Gemini Image Layer if loaded
+    if (loadedBgImage) {
+      ctx.save();
+      const scale = Math.max(width / loadedBgImage.width, height / loadedBgImage.height);
+      const drawW = loadedBgImage.width * scale;
+      const drawH = loadedBgImage.height * scale;
+      const offsetX = (width - drawW) / 2;
+      const offsetY = (height - drawH) / 2;
+
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(loadedBgImage, offsetX, offsetY, drawW, drawH);
+      ctx.restore();
+
+      // Calibrated readability vignette over image
+      const scrim = ctx.createLinearGradient(0, 0, 0, height);
+      scrim.addColorStop(0, `${bg}d9`);
+      scrim.addColorStop(0.45, `${bg}99`);
+      scrim.addColorStop(1, `${bg}eb`);
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, width, height);
+    } else {
+      // Subtle geometric grid when no external photo is attached
+      ctx.save();
+      ctx.strokeStyle = `${accent}12`;
+      ctx.lineWidth = 1;
+      for (let x = 100; x < width; x += 120) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 100; y < height; y += 120) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    for (let y = 100; y < height; y += 120) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-    }
 
-    // Concentric watermark circles utilizing secondary and accent colors
-    ctx.beginPath();
-    ctx.arc(width - 120, 140, 260, 0, Math.PI * 2);
-    ctx.strokeStyle = `${secondary}25`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(width - 120, 140, 180, 0, Math.PI * 2);
-    ctx.strokeStyle = `${accent}20`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-
-    // Accent Left Border Bar (spec from Python blueprint: primary accent 24px + secondary accent 4px)
+    // 3. Signature Brand Accent Bars
     ctx.fillStyle = accent;
     ctx.fillRect(0, 0, 24, height);
 
     ctx.fillStyle = secondary;
     ctx.fillRect(24, 0, 4, height);
 
-    // Accent top hairline highlight
     ctx.fillStyle = accent;
     ctx.fillRect(28, 0, width - 28, 4);
 
-    // Brand Label Header: [BRAND_KEY.UPPER()]
+    // 4. Header Block
     ctx.fillStyle = accent;
-    ctx.font = 'bold 38px monospace, ui-monospace, sans-serif';
-    ctx.fillText(`[${brandKeyStr.toUpperCase()}]`, 75, 95);
+    ctx.font = 'bold 36px monospace, ui-monospace, sans-serif';
+    ctx.fillText(`[${brandKeyStr.toUpperCase()}]`, 75, 92);
 
-    // Brand Full Name sub-label
-    ctx.fillStyle = `${text}90`;
-    ctx.font = '500 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(brandName.toUpperCase(), 75, 135);
+    ctx.fillStyle = `${textColor}b0`;
+    ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText(brandName.toUpperCase(), 75, 130);
 
-    // Archetype pill tag with secondary border
-    ctx.fillStyle = `${accent}18`;
+    // Archetype Pill
     const tagText = archetypeStr.toUpperCase();
-    ctx.font = '600 20px monospace';
-    const tagWidth = ctx.measureText(tagText).width + 30;
-    ctx.fillRect(75, 160, tagWidth, 36);
-    ctx.strokeStyle = `${secondary}50`;
+    ctx.font = '600 18px monospace';
+    const maxTagW = width - 170;
+    const measuredTagW = Math.min(ctx.measureText(tagText).width + 28, maxTagW);
+    ctx.fillStyle = `${accent}22`;
+    ctx.fillRect(75, 155, measuredTagW, 34);
+    ctx.strokeStyle = `${accent}55`;
     ctx.lineWidth = 1;
-    ctx.strokeRect(75, 160, tagWidth, 36);
+    ctx.strokeRect(75, 155, measuredTagW, 34);
     ctx.fillStyle = accent;
-    ctx.fillText(tagText, 90, 185);
+    ctx.fillText(tagText, 89, 178, maxTagW - 20);
 
-    // Divider line
-    ctx.strokeStyle = `${accent}40`;
+    // Divider
+    ctx.strokeStyle = `${accent}45`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(75, 230);
-    ctx.lineTo(width - 80, 230);
+    ctx.moveTo(75, 222);
+    ctx.lineTo(width - 80, 222);
     ctx.stroke();
 
-    // Word-wrap Headline calculation
-    const words = (headline || `${brandName} Directive`).split(' ');
+    // 5. Dynamic Word-Wrapped Headline
+    const displayHeadline = resolvedHeadline || `${brandName} Executive Briefing`;
+    const words = displayHeadline.split(/\s+/);
     const lines: string[] = [];
     let currentLine: string[] = [];
 
-    // Max chars per line around 22-26 for impactful typography
     for (const word of words) {
       currentLine.push(word);
-      if (currentLine.join(' ').length > 22) {
-        lines.push(currentLine.slice(0, -1).join(' '));
-        currentLine = [word];
+      if (currentLine.join(' ').length > 23) {
+        if (currentLine.length > 1) {
+          lines.push(currentLine.slice(0, -1).join(' '));
+          currentLine = [word];
+        } else {
+          lines.push(currentLine.join(' '));
+          currentLine = [];
+        }
       }
     }
     if (currentLine.length > 0) {
       lines.push(currentLine.join(' '));
     }
 
-    // Render Headline Text
-    ctx.fillStyle = text;
-    ctx.font = '800 68px "Inter", system-ui, -apple-system, sans-serif';
+    const fontSize = lines.length > 4 ? 54 : 64;
+    const lineHeight = fontSize + 20;
+
+    ctx.fillStyle = textColor;
+    ctx.font = `800 ${fontSize}px "Inter", system-ui, -apple-system, sans-serif`;
     ctx.textBaseline = 'top';
 
-    const startY = Math.max(380, 520 - (lines.length * 80) / 2);
+    const startY = Math.max(320, 510 - (lines.length * lineHeight) / 2);
     let yPos = startY;
 
-    lines.forEach((line) => {
-      ctx.fillText(line, 75, yPos);
-      yPos += 88;
+    lines.slice(0, 6).forEach((line) => {
+      ctx.fillText(line, 75, yPos, width - 155);
+      yPos += lineHeight;
     });
 
-    // Bottom Footer Area
-    ctx.strokeStyle = `${secondary}40`;
+    // 6. Non-Overlapping Footer Area
+    ctx.strokeStyle = `${secondary}50`;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(75, height - 140);
-    ctx.lineTo(width - 80, height - 140);
+    ctx.moveTo(75, height - 135);
+    ctx.lineTo(width - 80, height - 135);
     ctx.stroke();
 
-    // Footer Lexicon Badges
-    ctx.fillStyle = `${text}80`;
-    ctx.font = '500 22px monospace';
-    const primaryLexicon = lexiconList.slice(0, 2).join(' • ');
-    ctx.fillText(`MANDATE: ${primaryLexicon.toUpperCase()}`, 75, height - 90);
+    ctx.fillStyle = `${textColor}95`;
+    ctx.font = '500 19px monospace';
+    const primaryLexicon = (lexiconList[0] || 'EXECUTIVE PROTOCOL').toUpperCase();
+    ctx.fillText(`MANDATE: ${primaryLexicon}`, 75, height - 88, 560);
 
-    // YazooBlu Watermark
-    ctx.fillStyle = `${accent}99`;
-    ctx.font = '600 20px monospace';
+    ctx.fillStyle = `${accent}cc`;
+    ctx.font = '600 18px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText('YAZOOBLU // EDITORIAL ENGINE', width - 80, height - 90);
+    ctx.fillText('YAZOOBLU // STUDIO OS', width - 80, height - 88);
     ctx.textAlign = 'left';
 
-    // 4-Color Palette Signature dots in footer
-    const swatches = [
-      { color: bg, label: 'BG' },
-      { color: accent, label: 'ACCENT' },
-      { color: secondary, label: 'SEC' },
-      { color: text, label: 'TEXT' },
-    ];
-    swatches.forEach((s, idx) => {
+    // Palette Swatches
+    const swatches = [bg, accent, secondary, textColor];
+    swatches.forEach((swatchColor, idx) => {
       ctx.beginPath();
-      ctx.arc(75 + idx * 22, height - 52, 6, 0, Math.PI * 2);
-      ctx.fillStyle = s.color;
+      ctx.arc(75 + idx * 22, height - 48, 6, 0, Math.PI * 2);
+      ctx.fillStyle = swatchColor;
       ctx.fill();
-      ctx.strokeStyle = `${text}40`;
+      ctx.strokeStyle = `${textColor}40`;
       ctx.lineWidth = 1;
       ctx.stroke();
     });
-  }, [brandKey, headline, width, height, brand, accent, bg, secondary, text, brandName, brandKeyStr, archetypeStr]);
+  }, [
+    brandKey,
+    resolvedHeadline,
+    loadedBgImage,
+    width,
+    height,
+    brand,
+    accent,
+    bg,
+    secondary,
+    textColor,
+    brandName,
+    brandKeyStr,
+    archetypeStr,
+    lexiconList,
+  ]);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     setDownloading(true);
-    const dataUrl = canvas.toDataURL('image/png');
-    const link = document.createElement('a');
-    link.download = `${brandKeyStr}-social-card-${Date.now()}.png`;
-    link.href = dataUrl;
-    link.click();
-    setTimeout(() => setDownloading(false), 800);
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.download = `${brandKeyStr}-social-card-${Date.now()}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      console.error('Canvas export error:', err);
+    } finally {
+      setTimeout(() => setDownloading(false), 600);
+    }
   };
 
   const handleCopy = async () => {
@@ -216,24 +283,21 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
     try {
       canvas.toBlob(async (blob) => {
         if (!blob) return;
-        await navigator.clipboard.write([
-          new ClipboardItem({ 'image/png': blob }),
-        ]);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       });
-    } catch (err) {
-      console.warn('Direct clipboard image copy not supported, falling back');
+    } catch {
+      console.warn('Direct clipboard image copy not supported in this browser');
     }
   };
 
   return (
-    <div className={`flex flex-col items-center ${className}`}>
+    <div className={`flex flex-col items-center space-y-3 ${className}`}>
+      {/* Visual Card Preview */}
       <div
         className="relative rounded-xl overflow-hidden shadow-2xl border border-white/10 w-full aspect-square max-w-[420px] bg-black/60 group"
-        style={{
-          boxShadow: `0 20px 40px -15px ${accent}25`,
-        }}
+        style={{ boxShadow: `0 20px 40px -15px ${accent}25` }}
       >
         <canvas
           ref={canvasRef}
@@ -242,17 +306,19 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
         />
 
         {showActions && (
-          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 backdrop-blur-xs p-4">
+          <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 p-4">
             <button
+              type="button"
               onClick={handleDownload}
               className="px-4 py-2 bg-white text-black font-semibold rounded-lg text-sm flex items-center gap-2 hover:bg-neutral-200 transition shadow-lg cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              {downloading ? 'Exporting...' : 'Export 1080p'}
+              {downloading ? 'Exporting...' : 'Download PNG'}
             </button>
             <button
+              type="button"
               onClick={handleCopy}
-              className="px-4 py-2 bg-black/80 text-white border border-white/30 font-medium rounded-lg text-sm flex items-center gap-2 hover:bg-black transition cursor-pointer"
+              className="px-4 py-2 bg-black/85 text-white border border-white/30 font-medium rounded-lg text-sm flex items-center gap-2 hover:bg-black transition cursor-pointer"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-white" />}
               {copied ? 'Copied' : 'Copy'}
@@ -261,27 +327,80 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
         )}
       </div>
 
+      {/* Persistent Download & Media Source Bar */}
       {showActions && (
-        <div className="flex items-center justify-between w-full max-w-[420px] mt-2.5 px-1 text-xs text-neutral-400">
-          <span className="flex items-center gap-1.5 font-mono">
+        <div className="w-full max-w-[420px] flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-neutral-400">
+          <span className="flex items-center gap-1.5 font-mono text-[11px]">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            1080×1080 Native Card
+            {aiImageData
+              ? 'Gemini AI + 1080p Card'
+              : loadedBgImage
+              ? 'Pixabay Photo + 1080p Card'
+              : '1080×1080 Native Card'}
           </span>
-          <div className="flex gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handleDownload}
-              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-neutral-800 hover:bg-neutral-700 text-white font-mono text-[11px] flex items-center gap-1 transition cursor-pointer"
             >
-              <Download className="w-3 h-3" /> Download PNG
+              <Download className="w-3 h-3 text-amber-400" /> PNG
             </button>
-            <span>•</span>
-            <button
-              onClick={handleCopy}
-              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
-            >
-              <Copy className="w-3 h-3" /> {copied ? 'Copied!' : 'Copy'}
-            </button>
+
+            {photoUrl && (
+              <a
+                href={photoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={`${brandKeyStr}-source-photo.jpg`}
+                className="px-2.5 py-1 rounded-md bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-mono text-[11px] flex items-center gap-1 transition"
+                title="Open / Download Raw Pixabay Photo"
+              >
+                <ImageIcon className="w-3 h-3 text-emerald-400" /> Raw Photo
+              </a>
+            )}
+
+            {videoUrl && (
+              <a
+                href={videoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={`${brandKeyStr}-video-clip.mp4`}
+                className="px-2.5 py-1 rounded-md bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-500/40 font-mono text-[11px] flex items-center gap-1 transition"
+                title="Open / Download HD Video Clip"
+              >
+                <Video className="w-3 h-3 text-purple-400" /> MP4 Video
+              </a>
+            )}
           </div>
+        </div>
+      )}
+
+      {/* Inline HD Video Preview when video_url is available */}
+      {videoUrl && (
+        <div className="w-full max-w-[420px] rounded-xl overflow-hidden border border-neutral-800 bg-neutral-950">
+          <div className="px-3 py-1.5 bg-neutral-900 border-b border-neutral-800 flex items-center justify-between text-[10px] font-mono text-neutral-400">
+            <span className="flex items-center gap-1.5 text-purple-300">
+              <Video className="w-3 h-3" /> B-Roll Video Clip Ready
+            </span>
+            <a
+              href={videoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-400 hover:underline"
+            >
+              Open Fullscreen ↗
+            </a>
+          </div>
+          <video
+            src={videoUrl}
+            controls
+            muted
+            loop
+            playsInline
+            className="w-full max-h-[220px] object-cover bg-black"
+          />
         </div>
       )}
     </div>
