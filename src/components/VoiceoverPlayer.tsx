@@ -9,6 +9,7 @@ import {
   Download,
   Loader2,
   Check,
+  Coins,
 } from 'lucide-react';
 
 interface VoiceoverPlayerProps {
@@ -16,6 +17,16 @@ interface VoiceoverPlayerProps {
   brandKey: string;
   brandName: string;
 }
+
+interface CachedAudioEntry {
+  url: string;
+  voiceName: string;
+  creditsUsed: number;
+}
+
+// Module-level cache so switching between LinkedIn, Instagram, TikTok, YouTube, or Facebook
+// in a multi-platform batch shares 1 synthesized MP3 and never bills twice for the same script.
+const SHARED_TTS_CACHE = new Map<string, CachedAudioEntry>();
 
 const ELEVENLABS_PROFILES = [
   { id: 'primary', label: 'Primary Brand Voice', desc: 'Assigned ElevenLabs brand signature voice' },
@@ -36,6 +47,7 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioSource, setAudioSource] = useState<'elevenlabs' | 'browser'>('elevenlabs');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reusedFromCache, setReusedFromCache] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -55,15 +67,48 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
       audioRef.current.pause();
     }
     setIsPlaying(false);
-    setAudioUrl(null);
-    setResolvedVoiceName(null);
-  }, [script, brandKey]);
+
+    // Check if this exact master script was already synthesized for another platform tab
+    const cacheKey = `${brandKey}:${selectedVoice}:${textOnly}`;
+    const cached = textOnly ? SHARED_TTS_CACHE.get(cacheKey) : undefined;
+    if (cached) {
+      setAudioUrl(cached.url);
+      setResolvedVoiceName(cached.voiceName);
+      setAudioSource('elevenlabs');
+      setReusedFromCache(true);
+    } else {
+      setAudioUrl(null);
+      setResolvedVoiceName(null);
+      setReusedFromCache(false);
+    }
+  }, [script, brandKey, selectedVoice]);
+
+  const estimatedFlashCredits = Math.ceil(cleanText.length * 0.5);
+  const estimatedStandardCredits = cleanText.length;
 
   const handleGenerateElevenLabsTTS = async (voiceOverride?: string) => {
     if (!cleanText) return;
     const activeVoice = voiceOverride || selectedVoice;
+    const cacheKey = `${brandKey}:${activeVoice}:${cleanText}`;
+
+    // Reuse cached MP3 if already synthesized (0 extra credits)
+    const cached = SHARED_TTS_CACHE.get(cacheKey);
+    if (cached) {
+      setAudioUrl(cached.url);
+      setResolvedVoiceName(cached.voiceName);
+      setAudioSource('elevenlabs');
+      setReusedFromCache(true);
+      if (audioRef.current) {
+        audioRef.current.src = cached.url;
+        await audioRef.current.play();
+        setIsPlaying(true);
+      }
+      return;
+    }
+
     setIsSynthesizing(true);
     setErrorMsg(null);
+    setReusedFromCache(false);
 
     try {
       const res = await fetch('/api/ai/tts', {
@@ -84,9 +129,17 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
       }
 
       const url = `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`;
+      const voiceLabel = data.voiceName || 'ElevenLabs Neural';
+
+      SHARED_TTS_CACHE.set(cacheKey, {
+        url,
+        voiceName: voiceLabel,
+        creditsUsed: estimatedFlashCredits,
+      });
+
       setAudioUrl(url);
       setAudioSource('elevenlabs');
-      setResolvedVoiceName(data.voiceName || 'ElevenLabs Neural');
+      setResolvedVoiceName(voiceLabel);
 
       if (audioRef.current) {
         audioRef.current.src = url;
@@ -132,6 +185,7 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
         audioRef.current.pause();
         setIsPlaying(false);
       } else {
+        audioRef.current.src = audioUrl;
         audioRef.current.play();
         setIsPlaying(true);
       }
@@ -177,7 +231,7 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
             <Mic className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h4 className="text-xs font-semibold text-white tracking-wider uppercase">
                 Voiceover Director • 30-45s Audio
               </h4>
@@ -187,14 +241,25 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
               </span>
             </div>
             <span className="text-[11px] text-neutral-400">
-              Cadenced vocal direction with brand-calibrated ElevenLabs neural synthesis
+              1 shared master MP3 across all video channels in this batch
             </span>
           </div>
         </div>
 
         {/* Audio Controls */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
+            type="button"
+            onClick={handleBrowserSpeak}
+            disabled={isSynthesizing || !cleanText}
+            className="px-2.5 py-1.5 rounded-lg text-xs font-mono bg-neutral-950 hover:bg-neutral-800 text-neutral-300 border border-neutral-700 transition cursor-pointer disabled:opacity-50"
+            title="Test pacing locally using browser voice (0 ElevenLabs credits)"
+          >
+            Free Preview (0 cr)
+          </button>
+
+          <button
+            type="button"
             onClick={() => handleGenerateElevenLabsTTS()}
             disabled={isSynthesizing}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md transition cursor-pointer disabled:opacity-50"
@@ -206,12 +271,13 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" /> ElevenLabs Voice
+                <Sparkles className="w-3.5 h-3.5" /> {audioUrl ? 'Play Master VO' : 'ElevenLabs Voice'}
               </>
             )}
           </button>
 
           <button
+            type="button"
             onClick={handleTogglePlay}
             disabled={isSynthesizing}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
@@ -226,13 +292,14 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
               </>
             ) : (
               <>
-                <Play className="w-3.5 h-3.5" /> {audioUrl ? 'Play Audio' : 'Audition'}
+                <Play className="w-3.5 h-3.5" /> {audioUrl ? 'Play' : 'Audition'}
               </>
             )}
           </button>
 
           {isPlaying && (
             <button
+              type="button"
               onClick={handleReset}
               className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white transition cursor-pointer"
               title="Stop Audio"
@@ -244,9 +311,9 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
           {audioUrl && (
             <a
               href={audioUrl}
-              download={`${brandKey}-voiceover-${Date.now()}.mp3`}
+              download={`${brandKey}-master-voiceover-${Date.now()}.mp3`}
               className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-purple-300 hover:text-white transition cursor-pointer flex items-center gap-1 text-xs"
-              title="Download Synthesized MP3 Audio"
+              title="Download Master MP3 Audio"
             >
               <Download className="w-3.5 h-3.5" />
             </a>
@@ -254,7 +321,7 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
         </div>
       </div>
 
-      {/* ElevenLabs Brand Voice Selector */}
+      {/* ElevenLabs Brand Voice Selector & Credit Budget Telemetry */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider mr-1">
           ElevenLabs Profile:
@@ -263,10 +330,7 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
           <button
             key={v.id}
             type="button"
-            onClick={() => {
-              setSelectedVoice(v.id);
-              setAudioUrl(null);
-            }}
+            onClick={() => setSelectedVoice(v.id)}
             className={`px-2 py-1 rounded-md text-[11px] font-mono transition cursor-pointer ${
               selectedVoice === v.id
                 ? 'bg-purple-950/80 border border-purple-500/50 text-purple-200'
@@ -277,11 +341,22 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
             {v.label}
           </button>
         ))}
-        {audioUrl && (
-          <span className="ml-auto text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-            <Check className="w-3 h-3" /> MP3 Ready ({resolvedVoiceName || brandName})
-          </span>
-        )}
+
+        <span className="ml-auto text-[10px] font-mono flex items-center gap-1.5">
+          {audioUrl ? (
+            <span className="text-emerald-400 flex items-center gap-1">
+              <Check className="w-3 h-3" />
+              {reusedFromCache
+                ? `Shared Master Cached (0 extra cr • ${resolvedVoiceName || brandName})`
+                : `MP3 Ready (${resolvedVoiceName || brandName})`}
+            </span>
+          ) : (
+            <span className="text-neutral-400 flex items-center gap-1" title="Spoken characters excluding timestamps">
+              <Coins className="w-3 h-3 text-amber-400" />
+              {cleanText.length} chars (~{estimatedFlashCredits} cr Flash / ~{estimatedStandardCredits} cr Std)
+            </span>
+          )}
+        </span>
       </div>
 
       {errorMsg && (
@@ -323,7 +398,7 @@ export const VoiceoverPlayer: React.FC<VoiceoverPlayerProps> = ({
             <Volume2 className="w-3 h-3 animate-pulse" />
             {audioSource === 'elevenlabs'
               ? `ELEVENLABS (${(resolvedVoiceName || brandName).toUpperCase()}) ACTIVE`
-              : 'NARRATING LIVE (BROWSER FALLBACK)'}
+              : 'NARRATING LIVE (FREE BROWSER PREVIEW)'}
           </span>
           {[40, 75, 90, 60, 100, 45, 80, 65, 95, 30, 85, 50, 70, 85, 45].map((h, i) => (
             <span
