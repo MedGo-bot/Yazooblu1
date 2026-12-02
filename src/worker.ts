@@ -28,21 +28,32 @@ interface SessionUser {
 
 const SESSION_COOKIE = 'yazooblu_session';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const VIDEO_CHANNELS: Channel[] = ['LinkedIn', 'Instagram', 'TikTok', 'YouTube', 'Facebook'];
+
+const BRAND_DEFAULT_PIXABAY_QUERIES: Record<string, string> = {
+  nuecofab: 'renewable energy battery storage',
+  fyrrion: 'cybersecurity network data center',
+  porch_md: 'doctor digital tablet clinical',
+  bhw_pr: 'capitol building architecture strategy',
+  bes_outkast: 'bespoke tailored suit wool',
+  creatives: 'contemporary art gallery studio',
+  hilton_head: 'oceanfront coastal luxury resort',
+};
 
 const SYSTEM_RULES = `
 You are the Executive Multi-Brand Editorial Studio Manager directing 3 specialized team members:
 1. Social Copywriter (native hooks calibrated to algorithmic psychology, platform body adhering to strict character counts, hashtags)
 2. Voiceover Director (cadenced 30-45s script with timestamps [0:00-0:03 Hook] and audio tone)
-3. Visual Director (bold 8-word graphic overlay text and generative image prompt)
+3. Visual Director (bold 4-7 word graphic overlay text, generative image prompt, and 2-3 word Pixabay search query)
 
 BRAND PERSONAS & VOICE REQUIREMENTS:
 - BH&W PR: Sovereign Strategist / Crisis Counsel. Institutional, discreet, calculated, measured authority. Narrative architecture, asymmetry, institutional risk, strategic silence, crisis perimeter. Negative constraint: Never use consumer PR slang ("buzz", "viral", "PR stunts", "influencer").
 - Bes Outkast Society: Sartorial Connoisseur & Cultural Critic. Textural, elevated, cinematic, authoritative. Framing tailoring as psychological armor. Worsted wool, roped shoulder, sharkskin twill, silhouette, antique gold, tactile precision. Negative constraint: Never sound like fast fashion or street gossip ("drip", "outfit check", "steal the look").
-- Nuecofab: Industrial Pragmatist & Clean-Tech Engineer. Rugged, analytical, spec-driven, operationally grounded. Structural integrity, duty cycle, payload efficiency, tensile resilience, lifecycle cost. Negative constraint: Never use ungrounded greenwashing buzzwords ("save the planet", "eco-friendly").
+- Nuecofab: Industrial Pragmatist & Clean-Tech Engineer. Rugged, analytical, spec-driven, operationally grounded across anaerobic textile-to-biofuel conversion, commercial Behind-the-Meter (BTM) energy software, waste management software, and sodium-ion battery storage. Negative constraint: Never use ungrounded greenwashing buzzwords ("save the planet", "eco-friendly").
 - Creatives Consortium: Kinetic Visionary & Global Cultural Architect. Fluid, bold, internationally conscious, multidisciplinary. Spatial rhythm, cross-disciplinary syntax, creative friction, typography, resonance. Negative constraint: Never use commercial agency jargon ("growth hacking", "content creator", "design hacks").
-- Porch MD: Forensic Restorative Specialist. Empathetic, evidentiary, clinical, premises-safety focused. Environmental burden, biophilic sanctuary, toxic load, premises negligence, air-pathway integrity. Negative constraint: Never sound like a slapdash DIY flipper or unvetted holistic cure ("curb appeal", "miracle detox").
-- Fyrrion Cybersecurity: Mission-Critical Threat Hunter. Vigilant, stark, telemetry-driven, command-line reality. Telemetry fidelity, LOLBAS, credential dumping, dwell time, signal-to-noise, zero-trust. Negative constraint: Never use marketing security buzz ("cyber ninja", "hackers beware", "silver bullet").
-- Hilton Head Summit: Enterprise Statesman & Boardroom Chair. Stately, peer-to-peer, long-horizon governance. Fiduciary foresight, stewardship, capital architecture, macro-coherence, board composition. Negative constraint: Never sound like startup hustle culture ("10x your team", "grindset", "fail fast").
+- Porch MD: Digital Health Architect & Clinical Continuity Steward. Evidentiary, clinical, empathetic, highlighting two-way Electronic Patient Records (EPR) and telemedicine on AWS GovCloud. Negative constraint: Never sound like a slapdash DIY flipper or unvetted holistic cure ("curb appeal", "miracle detox").
+- Fyrrion Cybersecurity: Mission-Critical Threat Hunter for Medical, Dental, and Retail organizations. Vigilant, stark, telemetry-driven, command-line reality, AES-256 encryption, TLS 1.3, zero-trust. Negative constraint: Never use marketing security buzz ("cyber ninja", "hackers beware", "silver bullet").
+- Hilton Head Summit: Enterprise Statesman & Boardroom Chair convening 150 vetted leaders on Hilton Head Island (October 19–20, 2027) across 6-person working pods. Fiduciary foresight, stewardship, capital architecture, macro-coherence. Negative constraint: Never sound like startup hustle culture ("10x your team", "grindset", "fail fast").
 
 STRICT PLATFORM CHARACTER CONSTRAINTS:
 - Bluesky: STRICTLY UNDER 300 CHARACTERS. Intellectual, direct, zero filler.
@@ -302,6 +313,106 @@ async function resolveElevenLabsVoice(
   };
 }
 
+async function fetchPixabayAssets(
+  apiKey: string | undefined,
+  query: string,
+  wantVideo: boolean
+): Promise<{ photoUrl?: string; videoUrl?: string }> {
+  if (!apiKey) return {};
+  const q = encodeURIComponent((query || 'architecture').trim().slice(0, 60));
+  let photoUrl: string | undefined;
+  let videoUrl: string | undefined;
+
+  try {
+    const photoRes = await fetch(
+      `https://pixabay.com/api/?key=${apiKey}&q=${q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=10`
+    );
+    if (photoRes.ok) {
+      const photoData = (await photoRes.json()) as { hits?: any[] };
+      const hits = Array.isArray(photoData.hits) ? photoData.hits : [];
+      const curated =
+        hits.find((h) => (h.downloads || 0) < 60000 && h.largeImageURL) || hits[0] || null;
+      photoUrl = curated?.largeImageURL || curated?.webformatURL;
+    }
+  } catch (e) {
+    console.warn('Pixabay photo fetch error:', e);
+  }
+
+  if (wantVideo) {
+    try {
+      const vidRes = await fetch(
+        `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}&safesearch=true&per_page=10`
+      );
+      if (vidRes.ok) {
+        const vidData = (await vidRes.json()) as { hits?: any[] };
+        const hits = Array.isArray(vidData.hits) ? vidData.hits : [];
+        const curatedVid =
+          hits.find((h) => (h.downloads || 0) < 40000 && h.videos) || hits[0] || null;
+        videoUrl =
+          curatedVid?.videos?.medium?.url ||
+          curatedVid?.videos?.small?.url ||
+          curatedVid?.videos?.large?.url;
+      }
+    } catch (e) {
+      console.warn('Pixabay video fetch error:', e);
+    }
+  }
+
+  return { photoUrl, videoUrl };
+}
+
+async function generateGeminiEditorialImage(
+  apiKey: string | undefined,
+  prompt: string
+): Promise<string | undefined> {
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || !prompt) return undefined;
+
+  // Uses the single GEMINI_API_KEY across supported image-output models
+  const imageModels = [
+    'gemini-2.5-flash-image-preview',
+    'gemini-2.0-flash-exp-image-generation',
+  ];
+
+  for (const model of imageModels) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseModalities: ['IMAGE'],
+            },
+          }),
+        }
+      );
+
+      if (!res.ok) continue;
+      const data = (await res.json()) as any;
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find((p: any) => p.inlineData?.data);
+      if (imgPart?.inlineData?.data) {
+        const mime = imgPart.inlineData.mimeType || 'image/png';
+        return `data:${mime};base64,${imgPart.inlineData.data}`;
+      }
+    } catch {
+      // Fall through to next model
+    }
+  }
+
+  return undefined;
+}
+
 function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -337,13 +448,13 @@ function getAiClient(env: Env): GoogleGenAI | null {
 async function generateWithFallback(client: GoogleGenAI, options: { contents: any; config?: any }) {
   try {
     return await client.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-2.5-flash',
       ...options,
     });
   } catch (primaryErr: any) {
-    console.warn(`Primary model error (${primaryErr?.message}). Failing over to gemini-3.1-flash-lite...`);
+    console.warn(`Primary model error (${primaryErr?.message}). Failing over to gemini-2.5-flash-lite...`);
     return await client.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
+      model: 'gemini-2.5-flash-lite',
       ...options,
     });
   }
@@ -393,7 +504,7 @@ function generateFallbackPackage(
         ];
 
   const accentColor = brand?.palette?.accent || brand?.colors?.accent || '#f59e0b';
-  const visualHeadline = `${(brand?.lexicon?.[0] || 'STRATEGY').toUpperCase()}: ${topic.split(' ').slice(0, 4).join(' ').toUpperCase()}`;
+  const visualHeadline = topic.split(' ').slice(0, 6).join(' ');
   const imagePrompt = `High-contrast cinematic editorial visual, representing ${brand.name}, color palette accents of ${accentColor} and deep rich background tones, architectural precision, 8k documentary photograph, award-winning editorial composition`;
   const tags = `#${brand.key.replace('_', '')} #${channel.replace(' ', '')} #${(brand?.lexicon?.[0] || 'Leadership').replace(/\s+/g, '')} #ExecutiveLeadership`;
   const voiceoverScript = `[0:00-0:05 Hook]\n"${hooks[0]}"\n\n[0:05-0:18 Context]\n"Too many organizations treat ${topic.toLowerCase()} as a secondary consideration. But in reality, ${(brand?.lexicon?.[1] || 'precision').toLowerCase()} dictates the outcome."\n\n[0:18-0:32 Protocol]\n"When we analyze the underlying architecture, the evidentiary standard leaves no room for ambiguity."\n\n[0:32-0:45 Directive]\n"Ground your decisions in measurable reality. Measure what endures."\n\n[Music / Tone: ${brand?.posture?.slice(0, 40) || 'Measured Gravitas'}]`;
@@ -404,8 +515,9 @@ function generateFallbackPackage(
     hook_options: hooks,
     post_body: postBody,
     voiceover_script: voiceoverScript,
-    visual_headline: visualHeadline.slice(0, 48),
+    visual_headline: visualHeadline.slice(0, 56),
     image_prompt: imagePrompt,
+    pixabay_query: BRAND_DEFAULT_PIXABAY_QUERIES[brandKey] || 'executive architecture',
     hashtags: tags,
   };
 }
@@ -747,7 +859,7 @@ export default {
         });
       }
 
-      // ==================== ELEVENLABS VOICE ROUTES ====================
+      // ==================== ELEVENLABS VOICE ROUTES (0.5x CREDIT FLASH MODEL) ====================
       if (pathname === '/api/voice/elevenlabs' && method === 'POST') {
         const apiKey = env.ELEVENLABS_API_KEY;
         if (!apiKey) {
@@ -768,7 +880,7 @@ export default {
           },
           body: JSON.stringify({
             text: cleanText.slice(0, 2500),
-            model_id: 'eleven_multilingual_v2',
+            model_id: 'eleven_flash_v2_5',
           }),
         });
 
@@ -829,7 +941,7 @@ export default {
             },
             body: JSON.stringify({
               text: cleanText.slice(0, 2500),
-              model_id: 'eleven_multilingual_v2',
+              model_id: 'eleven_flash_v2_5',
             }),
           }
         );
@@ -913,9 +1025,20 @@ export default {
       }
 
       if (pathname === '/api/generate' && method === 'POST') {
-        const { brand_key, audience, channel, topic, magazine_column } = (await request.json()) as any;
+        const {
+          brand_key,
+          audience,
+          channel,
+          topic,
+          magazine_column,
+          include_voiceover = false,
+          generate_ai_image = false,
+        } = (await request.json()) as any;
         const brand = BRANDS[brand_key as BrandKey];
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
+
+        const isVideoChannel = VIDEO_CHANNELS.includes(channel as Channel);
+        const defaultQuery = BRAND_DEFAULT_PIXABAY_QUERIES[brand.key] || 'executive architecture';
 
         const prompt = `
 Brand: ${brand.name} (${brand_key})
@@ -929,6 +1052,7 @@ ${magazine_column ? `Magazine Column / Section Desk: ${magazine_column}` : ''}
 Target Audience Segment: ${audience}
 Channel: ${channel}
 Editorial Angle / Source Signal: ${topic}
+Include Voiceover Script: ${include_voiceover ? 'YES' : 'NO (return empty string for voiceover_script)'}
 
 Generate a complete production package conforming strictly to this JSON schema:
 {
@@ -936,12 +1060,16 @@ Generate a complete production package conforming strictly to this JSON schema:
   "channel": "${channel}",
   "hook_options": ["Hook 1 (Contrarian/Stark)", "Hook 2 (Evidentiary/Telemetry)", "Hook 3 (Institutional/Tactical)"],
   "post_body": "Platform body copy tailored specifically for ${channel}. For Bluesky: STRICTLY UNDER 300 CHARACTERS. For Threads: STRICTLY UNDER 300 CHARACTERS. For Pinterest: STRICTLY UNDER 800 CHARACTERS. For X: STRICTLY UNDER 260 CHARACTERS. For TikTok: UNDER 250 CHARACTERS with visual video cue. For LinkedIn: 150-250 words with crisp line breaks. Never use forbidden words.",
-  "voiceover_script": "Timed 30-45s script with exact timestamps [0:00-0:03 Hook], [0:03-0:15 Tension], [0:15-0:30 Diagnostic], [0:30-0:45 Command] followed by [Music / Tone: audio atmosphere]",
-  "visual_headline": "Bold headline for card overlay (under 8 words)",
-  "image_prompt": "Cinematic visual prompt for Midjourney/Imagen 3 reflecting the brand's aesthetic and color tone",
+  "voiceover_script": "${include_voiceover ? 'Timed 30-45s script with exact timestamps [0:00-0:03 Hook], [0:03-0:15 Tension], [0:15-0:30 Diagnostic], [0:30-0:45 Command] followed by [Music / Tone: audio atmosphere]' : ''}",
+  "visual_headline": "Bold headline for card overlay (4 to 7 words, specific to the topic)",
+  "image_prompt": "Cinematic visual prompt reflecting the brand's aesthetic and color tone without embedded text",
+  "pixabay_query": "2 to 3 concrete English nouns for stock photo/video search (e.g. '${defaultQuery}')",
   "hashtags": "#Tag1 #Tag2 #Tag3 #Tag4"
 }
 `;
+
+        let pkgData: any = null;
+        let source = 'studio-autonomous-engine';
 
         if (aiClient) {
           try {
@@ -953,48 +1081,53 @@ Generate a complete production package conforming strictly to this JSON schema:
                 responseMimeType: 'application/json',
               },
             });
-            const parsed = JSON.parse(response.text?.trim() || '{}');
-            const draft: ProductionPackage = {
-              id: `draft-${Date.now()}`,
-              brand_key: brand.key,
-              brand_name: brand.name,
-              channel,
-              audience,
-              topic,
-              magazine_column: magazine_column || parsed.magazine_column || undefined,
-              hook_options: parsed.hook_options || [`New directive in ${brand.lexicon?.[0] || 'strategy'}`],
-              selected_hook: parsed.hook_options?.[0] || '',
-              post_body: parsed.post_body || '',
-              voiceover_script: parsed.voiceover_script || '',
-              visual_headline: parsed.visual_headline || `${brand.lexicon?.[0] || 'Executive'} Protocol`,
-              image_prompt: parsed.image_prompt || '',
-              hashtags: parsed.hashtags || '',
-              status: 'pending_review',
-              created_at: new Date().toISOString(),
-            };
-            await insertDraft(sql, draft);
-            return json({ draft, source: 'gemini-active' });
+            pkgData = JSON.parse(response.text?.trim() || '{}');
+            source = 'gemini-active';
           } catch (err: any) {
             console.warn('Gemini API call failed, using fallback:', err?.message);
           }
         }
 
-        const fallbackPkg = generateFallbackPackage(brand.key, brand.name, audience, channel, topic);
-        const fallbackDraft: ProductionPackage = {
+        if (!pkgData || !pkgData.post_body) {
+          pkgData = generateFallbackPackage(brand.key, brand.name, audience, channel, topic);
+        }
+
+        const pixabayQuery = (pkgData.pixabay_query || defaultQuery).trim();
+        const [pixabayAssets, aiImageData] = await Promise.all([
+          fetchPixabayAssets(env.PIXABAY_API_KEY, pixabayQuery, isVideoChannel),
+          generate_ai_image
+            ? generateGeminiEditorialImage(env.GEMINI_API_KEY, pkgData.image_prompt || topic)
+            : Promise.resolve(undefined),
+        ]);
+
+        const draft: ProductionPackage & {
+          photo_url?: string;
+          video_url?: string;
+          image_card_data?: string;
+        } = {
           id: `draft-${Date.now()}`,
           brand_key: brand.key,
           brand_name: brand.name,
           channel,
           audience,
           topic,
-          magazine_column,
-          ...fallbackPkg,
-          selected_hook: fallbackPkg.hook_options?.[0] || '',
+          magazine_column: magazine_column || pkgData.magazine_column || undefined,
+          hook_options: pkgData.hook_options || [`New directive in ${brand.lexicon?.[0] || 'strategy'}`],
+          selected_hook: pkgData.hook_options?.[0] || '',
+          post_body: pkgData.post_body || '',
+          voiceover_script: include_voiceover ? pkgData.voiceover_script || '' : '',
+          visual_headline: pkgData.visual_headline || topic.split(' ').slice(0, 6).join(' '),
+          image_prompt: pkgData.image_prompt || '',
+          photo_url: pixabayAssets.photoUrl,
+          video_url: pixabayAssets.videoUrl,
+          image_card_data: aiImageData,
+          hashtags: pkgData.hashtags || '',
           status: 'pending_review',
           created_at: new Date().toISOString(),
         };
-        await insertDraft(sql, fallbackDraft);
-        return json({ draft: fallbackDraft, source: 'studio-autonomous-engine' });
+
+        await insertDraft(sql, draft);
+        return json({ draft, source });
       }
 
       if (pathname === '/api/ai/suggest-topics' && method === 'POST') {
