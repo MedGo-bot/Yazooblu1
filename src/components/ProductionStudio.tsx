@@ -17,31 +17,37 @@ import {
   Bot,
   CheckSquare,
   Square,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { BRANDS, BrandKey, Channel, ProductionPackage, CHANNEL_SPECS } from '../types';
 import { SocialCardCanvas } from './SocialCardCanvas';
 import { VoiceoverPlayer } from './VoiceoverPlayer';
 import { HookLibraryModal } from './HookLibraryModal';
 
-const ALL_CHANNELS: { value: Channel; label: string; badge: string }[] = [
-  { value: 'LinkedIn', label: 'LinkedIn', badge: '150-250w Longform' },
-  { value: 'X', label: 'X', badge: '<260 chars' },
-  { value: 'TikTok', label: 'TikTok', badge: 'Video + Hook Cue' },
-  { value: 'Bluesky', label: 'Bluesky', badge: '300 chars max' },
-  { value: 'Threads', label: 'Threads', badge: '300 chars max' },
-  { value: 'Pinterest', label: 'Pinterest', badge: '800 chars max' },
-  { value: 'Instagram', label: 'Instagram', badge: 'Visual + Caption' },
-  { value: 'YouTube', label: 'YouTube', badge: 'Paced Script' },
-  { value: 'Substack', label: 'Substack', badge: 'Editorial Thesis' },
-  { value: 'Facebook', label: 'Facebook', badge: 'Exec Briefing' },
+// Channels that support video/audio reels vs. strictly text + graphic card channels
+const VIDEO_VO_CHANNELS: Channel[] = ['LinkedIn', 'Instagram', 'TikTok', 'YouTube', 'Facebook'];
+
+const ALL_CHANNELS: { value: Channel; label: string; badge: string; supportsVo: boolean }[] = [
+  { value: 'LinkedIn', label: 'LinkedIn', badge: '150-250w + Video', supportsVo: true },
+  { value: 'Instagram', label: 'Instagram', badge: 'Reels / Visual', supportsVo: true },
+  { value: 'TikTok', label: 'TikTok', badge: 'Video + Hook Cue', supportsVo: true },
+  { value: 'YouTube', label: 'YouTube', badge: 'Shorts / Script', supportsVo: true },
+  { value: 'Facebook', label: 'Facebook', badge: 'Exec Video / Post', supportsVo: true },
+  { value: 'X', label: 'X', badge: 'Text Only (<260)', supportsVo: false },
+  { value: 'Threads', label: 'Threads', badge: 'Text Only (300)', supportsVo: false },
+  { value: 'Bluesky', label: 'Bluesky', badge: 'Text Only (300)', supportsVo: false },
+  { value: 'Pinterest', label: 'Pinterest', badge: 'Card + SEO (800)', supportsVo: false },
+  { value: 'Substack', label: 'Substack', badge: 'Longform Thesis', supportsVo: false },
 ];
 
-const getStorageKey = (brandKey: BrandKey) => `yazooblu_studio_draft_${brandKey}_v2`;
+const getStorageKey = (brandKey: BrandKey) => `yazooblu_studio_draft_${brandKey}_v3`;
 
 interface SavedStudioDraft {
   selectedBrandKey: BrandKey;
   selectedAudience: string;
   selectedChannels: Channel[];
+  includeMasterVo: boolean;
   topic: string;
   timestamp: number;
 }
@@ -104,6 +110,11 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     return ['LinkedIn'];
   });
 
+  // Explicit credit-saving gate: defaults to false unless enabled for a video campaign
+  const [includeMasterVo, setIncludeMasterVo] = useState<boolean>(() => {
+    return typeof initialSaved?.includeMasterVo === 'boolean' ? initialSaved.includeMasterVo : false;
+  });
+
   const [topic, setTopic] = useState<string>(() => {
     if (initialTopic) return initialTopic;
     if (typeof initialSaved?.topic === 'string' && initialSaved.topic.trim().length > 0) {
@@ -112,7 +123,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     return brand?.sampleTopics?.[0] || 'Strategic Leadership & Market Disruption';
   });
 
-  // Track batch-generated drafts for the active brand in this session
   const [batchDrafts, setBatchDrafts] = useState<ProductionPackage[]>([]);
   const [activePreviewChannel, setActivePreviewChannel] = useState<Channel | null>(null);
 
@@ -131,7 +141,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
   const [copiedScript, setCopiedScript] = useState(false);
 
-  // Sync if initialBrandKey changes from parent
+  const hasVideoChannelSelected = selectedChannels.some((ch) => VIDEO_VO_CHANNELS.includes(ch));
+
   useEffect(() => {
     if (initialBrandKey && initialBrandKey in BRANDS && initialBrandKey !== selectedBrandKey) {
       handleBrandChange(initialBrandKey);
@@ -156,6 +167,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     selectedBrandKey,
     selectedAudience,
     selectedChannels,
+    includeMasterVo,
     topic,
   });
 
@@ -164,9 +176,10 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       selectedBrandKey,
       selectedAudience,
       selectedChannels,
+      includeMasterVo,
       topic,
     };
-  }, [selectedBrandKey, selectedAudience, selectedChannels, topic]);
+  }, [selectedBrandKey, selectedAudience, selectedChannels, includeMasterVo, topic]);
 
   const saveDraftToStorage = useCallback(() => {
     try {
@@ -179,6 +192,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         selectedBrandKey: current.selectedBrandKey,
         selectedAudience: current.selectedAudience,
         selectedChannels: current.selectedChannels,
+        includeMasterVo: current.includeMasterVo,
         topic: current.topic,
         timestamp: now,
       };
@@ -224,6 +238,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     const currentBrand = BRANDS[selectedBrandKey] || BRANDS['fyrrion'];
     setSelectedAudience(currentBrand?.audiences?.[0] || '');
     setSelectedChannels(['LinkedIn']);
+    setIncludeMasterVo(false);
     setTopic(currentBrand?.sampleTopics?.[0] || '');
     setLastSavedTime(null);
     setAutoSaveState('idle');
@@ -251,6 +266,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
           ? savedForBrand.selectedChannels
           : ['LinkedIn']
       );
+      setIncludeMasterVo(Boolean(savedForBrand.includeMasterVo));
       setTopic(savedForBrand.topic || newBrand?.sampleTopics?.[0] || '');
       setLastSavedTime(savedForBrand.timestamp ? new Date(savedForBrand.timestamp) : null);
       setAutoSaveState(savedForBrand.timestamp ? 'saved' : 'idle');
@@ -261,12 +277,12 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         setTopic(newBrand.sampleTopics?.[0] || '');
       }
       setSelectedChannels(['LinkedIn']);
+      setIncludeMasterVo(false);
       setLastSavedTime(null);
       setAutoSaveState('idle');
       setShowRestoredNotice(false);
     }
 
-    // Clear batch drafts from previous brand so brands never bleed into preview
     setBatchDrafts([]);
     setActivePreviewChannel(null);
     setAiSuggestions([]);
@@ -372,19 +388,26 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
     const timer1 = setTimeout(() => {
       setPipelineStep(2);
-      setStatusMessage('2/3 Voiceover Director pacing 30-45s timed script & audio tone...');
+      setStatusMessage(
+        includeMasterVo && hasVideoChannelSelected
+          ? '2/3 Voiceover Director pacing 1 shared master VO script for video channels...'
+          : '2/3 Skipping VO script allocation (Text + Card Only mode — 0 VO credits)...'
+      );
     }, 700);
 
     const timer2 = setTimeout(() => {
       setPipelineStep(3);
-      setStatusMessage('3/3 Visual Director crafting card overlay & cinematic prompt...');
+      setStatusMessage('3/3 Visual Director crafting native card overlays & prompts...');
     }, 1400);
 
     try {
       const generatedList: ProductionPackage[] = [];
+      let sharedMasterVoScript = '';
 
       for (let i = 0; i < selectedChannels.length; i++) {
         const ch = selectedChannels[i];
+        const chSupportsVo = VIDEO_VO_CHANNELS.includes(ch) && includeMasterVo;
+
         setStatusMessage(
           `Generating ${brand.name} package for ${ch} (${i + 1} of ${selectedChannels.length})...`
         );
@@ -398,6 +421,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             audience: selectedAudience,
             channel: ch,
             topic,
+            include_voiceover: chSupportsVo,
           }),
         });
 
@@ -408,8 +432,24 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
         const data = await response.json();
         if (data?.draft) {
-          generatedList.push(data.draft);
-          onDraftCreated(data.draft);
+          const pkg: ProductionPackage = { ...data.draft };
+
+          if (!chSupportsVo) {
+            // Strip voiceover from text-only channels or when Master VO is disabled
+            pkg.voiceover_script = '';
+            pkg.voiceoverScript = '';
+          } else {
+            // Reuse the exact same master VO script across all video platforms in this campaign
+            if (!sharedMasterVoScript) {
+              sharedMasterVoScript = pkg.voiceoverScript || pkg.voiceover_script || '';
+            } else {
+              pkg.voiceover_script = sharedMasterVoScript;
+              pkg.voiceoverScript = sharedMasterVoScript;
+            }
+          }
+
+          generatedList.push(pkg);
+          onDraftCreated(pkg);
         }
       }
 
@@ -444,7 +484,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     setTimeout(() => setCopiedScript(false), 2000);
   };
 
-  // Strictly enforce brand isolation for Panel 2 Live Production Preview
   const activePreviewDraft: ProductionPackage | null = (() => {
     if (batchDrafts.length > 0) {
       const matched = batchDrafts.find(
@@ -462,6 +501,10 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     }
     return null;
   })();
+
+  const activeDraftIsVideoChannel = activePreviewDraft
+    ? VIDEO_VO_CHANNELS.includes(activePreviewDraft.channel)
+    : false;
 
   const auditVerdict = auditResult?.verdict || (auditResult?.status === 'passed' ? 'COMPLIANT' : 'WARNING');
   const auditScore = auditResult?.compliance_score ?? auditResult?.score ?? 0;
@@ -537,7 +580,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             </div>
           </div>
 
-          {/* Restored from Local Storage Notice */}
           {showRestoredNotice && (
             <div className="mb-5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs text-amber-200">
               <div className="flex items-center gap-2">
@@ -697,7 +739,14 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                       <Square className="w-4 h-4 text-neutral-600 shrink-0 mt-0.5" />
                     )}
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{ch.label}</div>
+                      <div className="text-xs font-semibold truncate flex items-center gap-1.5">
+                        <span>{ch.label}</span>
+                        {ch.supportsVo && (
+                          <span className="text-[9px] font-mono px-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            VO
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] font-mono text-neutral-400 truncate">
                         {ch.badge}
                       </div>
@@ -707,9 +756,41 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               })}
             </div>
 
-            <p className="text-[11px] text-neutral-400 mt-1.5 font-mono">
-              Primary spec preview: {CHANNEL_SPECS[primaryChannel]?.desc}
-            </p>
+            {/* Credit-Saving Master Voiceover Gate */}
+            <div className="mt-3 p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                {includeMasterVo && hasVideoChannelSelected ? (
+                  <Volume2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-neutral-500 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    Master Voiceover Track (1 Shared Audio for Video Platforms)
+                  </div>
+                  <p className="text-[11px] text-neutral-400 font-mono">
+                    {!hasVideoChannelSelected
+                      ? 'Only text/card platforms selected — 0 ElevenLabs VO credits will be used.'
+                      : includeMasterVo
+                      ? 'Enabled: Generates 1 master VO script shared across checked video channels (~300–600 credits when auditioned). Text channels stay text + card only.'
+                      : 'Off (Credit Saver): All selected platforms generate text + card only (0 ElevenLabs VO credits).'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={!hasVideoChannelSelected}
+                onClick={() => setIncludeMasterVo((v) => !v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  includeMasterVo && hasVideoChannelSelected
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'bg-neutral-900 text-neutral-300 border border-neutral-700 hover:border-neutral-500'
+                }`}
+              >
+                {includeMasterVo && hasVideoChannelSelected ? 'VO Enabled (1 Master)' : 'Text + Card Only'}
+              </button>
+            </div>
           </div>
 
           {/* Editorial Angle / Source Signal */}
@@ -777,7 +858,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-amber-400/50 resize-y leading-relaxed font-sans"
             />
 
-            {/* AI Brainstormed Angles Display */}
             {Array.isArray(aiSuggestions) && aiSuggestions.length > 0 && (
               <div className="p-3 rounded-xl bg-purple-950/30 border border-purple-800/50 space-y-2">
                 <div className="flex items-center justify-between text-xs">
@@ -814,7 +894,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               </div>
             )}
 
-            {/* AI Pre-flight Audit Result */}
             {auditResult && (
               <div
                 className={`p-3 rounded-xl border text-xs space-y-1.5 ${
@@ -859,7 +938,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               </div>
             )}
 
-            {/* Quick Angle Prompts for this Brand */}
             {Array.isArray(brand?.sampleTopics) && (
               <div>
                 <span className="text-[10px] font-mono text-neutral-400 block mb-1.5">
@@ -881,7 +959,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             )}
           </div>
 
-          {/* Agent Pipeline Progress Indicator */}
           {isGenerating && (
             <div className="p-3.5 rounded-xl bg-neutral-950 border border-amber-500/30 mb-5 animate-pulse">
               <div className="flex items-center justify-between text-xs mb-2">
@@ -908,7 +985,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             </div>
           )}
 
-          {/* Dispatch Button */}
           <button
             type="button"
             disabled={isGenerating || !topic.trim() || selectedChannels.length === 0}
@@ -931,7 +1007,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         </div>
       </div>
 
-      {/* RIGHT COLUMN: Latest Generation Snapshot (Strictly Isolated to Active Brand) */}
+      {/* RIGHT COLUMN: Latest Generation Snapshot */}
       <div className="lg:col-span-5 space-y-6">
         <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-6 shadow-xl backdrop-blur-sm">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-neutral-800">
@@ -959,29 +1035,41 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             )}
           </div>
 
-          {/* Multi-channel switcher tabs when multiple platforms were dispatched */}
           {batchDrafts.length > 1 && (
             <div className="flex flex-wrap gap-1.5 mb-4 pb-3 border-b border-neutral-800/80">
-              {batchDrafts.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setActivePreviewChannel(d.channel)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition cursor-pointer ${
-                    activePreviewDraft?.id === d.id
-                      ? 'bg-amber-500 text-black font-bold'
-                      : 'bg-neutral-950 text-neutral-400 border border-neutral-800 hover:text-white'
-                  }`}
-                >
-                  {d.channel}
-                </button>
-              ))}
+              {batchDrafts.map((d) => {
+                const isVoTab = Boolean(d.voiceoverScript || d.voiceover_script);
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setActivePreviewChannel(d.channel)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition cursor-pointer flex items-center gap-1 ${
+                      activePreviewDraft?.id === d.id
+                        ? 'bg-amber-500 text-black font-bold'
+                        : 'bg-neutral-950 text-neutral-400 border border-neutral-800 hover:text-white'
+                    }`}
+                  >
+                    <span>{d.channel}</span>
+                    {isVoTab && (
+                      <span
+                        className={`text-[9px] px-1 rounded ${
+                          activePreviewDraft?.id === d.id
+                            ? 'bg-black/20 text-black'
+                            : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        VO
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {activePreviewDraft ? (
             <div className="space-y-4">
-              {/* Draft Identity Header */}
               <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex items-center justify-between text-xs">
                 <div>
                   <span className="font-mono text-neutral-400 block text-[10px]">
@@ -990,12 +1078,18 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                   <span className="font-mono text-amber-400 font-bold">{activePreviewDraft.id}</span>
                 </div>
                 <div className="text-right">
-                  <span className="font-mono text-neutral-400 block text-[10px]">Channel Target</span>
-                  <span className="font-mono text-white font-bold">{activePreviewDraft.channel}</span>
+                  <span className="font-mono text-neutral-400 block text-[10px]">Channel Format</span>
+                  <span className="font-mono text-white font-bold">
+                    {activePreviewDraft.channel}{' '}
+                    <span className="text-[10px] font-normal text-neutral-400">
+                      ({activeDraftIsVideoChannel && (activePreviewDraft.voiceoverScript || activePreviewDraft.voiceover_script)
+                        ? 'Shared Master VO'
+                        : 'Text + Card Only'})
+                    </span>
+                  </span>
                 </div>
               </div>
 
-              {/* Copywriter Hook Output */}
               {(activePreviewDraft.socialCopy || activePreviewDraft.post_body) && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs text-neutral-400">
@@ -1017,21 +1111,28 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 </div>
               )}
 
-              {/* Voiceover Component Integration */}
-              {(activePreviewDraft.voiceoverScript || activePreviewDraft.voiceover_script) && (
+              {/* Master Voiceover Player (Only shown on video channels when VO is enabled) */}
+              {activeDraftIsVideoChannel &&
+              (activePreviewDraft.voiceoverScript || activePreviewDraft.voiceover_script) ? (
                 <div className="space-y-1.5">
-                  <span className="font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
-                    Voiceover Pacing Script
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono uppercase text-[10px] text-emerald-400 font-semibold">
+                      Shared Master Voiceover (1 Audio File Across Video Channels)
+                    </span>
+                  </div>
                   <VoiceoverPlayer
                     script={activePreviewDraft.voiceoverScript || activePreviewDraft.voiceover_script || ''}
                     brandKey={selectedBrandKey}
                     brandName={brand.name}
                   />
                 </div>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-neutral-950/70 border border-neutral-800/80 flex items-center justify-between text-[11px] font-mono text-neutral-400">
+                  <span>Voiceover Disabled for {activePreviewDraft.channel}</span>
+                  <span className="text-emerald-400">0 VO Credits Used</span>
+                </div>
               )}
 
-              {/* Social Card Visual Rendering */}
               {(activePreviewDraft.cardText || activePreviewDraft.visual_headline) && (
                 <div className="space-y-1.5">
                   <span className="font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
@@ -1057,7 +1158,6 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         </div>
       </div>
 
-      {/* Hook Library Modal */}
       {isHookModalOpen && (
         <HookLibraryModal
           channel={primaryChannel}
