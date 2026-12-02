@@ -30,10 +30,14 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [loadedBgImage, setLoadedBgImage] = useState<HTMLImageElement | null>(null);
+  const [imgLoadFailed, setImgLoadFailed] = useState(false);
 
   const resolvedHeadline = (headline || text || '').trim();
-  const activeImageSrc = aiImageData || photoUrl || '';
+  const activeImageSrc = aiImageData || (!imgLoadFailed ? photoUrl : '') || '';
+
+  useEffect(() => {
+    setImgLoadFailed(false);
+  }, [photoUrl, aiImageData]);
 
   const brand =
     BRANDS[brandKey] ||
@@ -54,29 +58,6 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
       ? brand.lexicon
       : ['STRATEGIC AUTHORITY', 'EXECUTIVE INTEGRITY'];
 
-  // Load Pixabay or Gemini AI background image with CORS support for PNG export
-  useEffect(() => {
-    if (!activeImageSrc) {
-      setLoadedBgImage(null);
-      return;
-    }
-
-    let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (!cancelled) setLoadedBgImage(img);
-    };
-    img.onerror = () => {
-      if (!cancelled) setLoadedBgImage(null);
-    };
-    img.src = activeImageSrc;
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeImageSrc]);
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -85,37 +66,25 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
 
     canvas.width = width;
     canvas.height = height;
+    ctx.clearRect(0, 0, width, height);
 
-    // 1. Base Brand Gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, bg);
-    bgGrad.addColorStop(0.7, bg);
-    bgGrad.addColorStop(1, `${secondary}45`);
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    // 2. Render Pixabay / Gemini Image Layer if loaded
-    if (loadedBgImage) {
-      ctx.save();
-      const scale = Math.max(width / loadedBgImage.width, height / loadedBgImage.height);
-      const drawW = loadedBgImage.width * scale;
-      const drawH = loadedBgImage.height * scale;
-      const offsetX = (width - drawW) / 2;
-      const offsetY = (height - drawH) / 2;
-
-      ctx.globalAlpha = 0.42;
-      ctx.drawImage(loadedBgImage, offsetX, offsetY, drawW, drawH);
-      ctx.restore();
-
-      // Calibrated readability vignette over image
+    if (activeImageSrc) {
+      // Translucent readability scrim so the underlying <img> shines through
       const scrim = ctx.createLinearGradient(0, 0, 0, height);
-      scrim.addColorStop(0, `${bg}d9`);
-      scrim.addColorStop(0.45, `${bg}99`);
-      scrim.addColorStop(1, `${bg}eb`);
+      scrim.addColorStop(0, `${bg}cc`);
+      scrim.addColorStop(0.5, `${bg}88`);
+      scrim.addColorStop(1, `${bg}e6`);
       ctx.fillStyle = scrim;
       ctx.fillRect(0, 0, width, height);
     } else {
-      // Subtle geometric grid when no external photo is attached
+      // Full opaque brand gradient + grid when no photo is present
+      const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+      bgGrad.addColorStop(0, bg);
+      bgGrad.addColorStop(0.7, bg);
+      bgGrad.addColorStop(1, `${secondary}45`);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
       ctx.save();
       ctx.strokeStyle = `${accent}12`;
       ctx.lineWidth = 1;
@@ -134,7 +103,7 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
       ctx.restore();
     }
 
-    // 3. Signature Brand Accent Bars
+    // Signature Brand Accent Bars
     ctx.fillStyle = accent;
     ctx.fillRect(0, 0, 24, height);
 
@@ -144,7 +113,7 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
     ctx.fillStyle = accent;
     ctx.fillRect(28, 0, width - 28, 4);
 
-    // 4. Header Block
+    // Header Block
     ctx.fillStyle = accent;
     ctx.font = 'bold 36px monospace, ui-monospace, sans-serif';
     ctx.fillText(`[${brandKeyStr.toUpperCase()}]`, 75, 92);
@@ -174,7 +143,7 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
     ctx.lineTo(width - 80, 222);
     ctx.stroke();
 
-    // 5. Dynamic Word-Wrapped Headline
+    // Word-Wrapped Headline
     const displayHeadline = resolvedHeadline || `${brandName} Executive Briefing`;
     const words = displayHeadline.split(/\s+/);
     const lines: string[] = [];
@@ -211,7 +180,7 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
       yPos += lineHeight;
     });
 
-    // 6. Non-Overlapping Footer Area
+    // Non-Overlapping Footer Area
     ctx.strokeStyle = `${secondary}50`;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -230,7 +199,6 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
     ctx.fillText('YAZOOBLU // STUDIO OS', width - 80, height - 88);
     ctx.textAlign = 'left';
 
-    // Palette Swatches
     const swatches = [bg, accent, secondary, textColor];
     swatches.forEach((swatchColor, idx) => {
       ctx.beginPath();
@@ -244,7 +212,7 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
   }, [
     brandKey,
     resolvedHeadline,
-    loadedBgImage,
+    activeImageSrc,
     width,
     height,
     brand,
@@ -258,12 +226,39 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
     lexiconList,
   ]);
 
-  const handleDownload = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+  const handleDownload = async () => {
+    const overlayCanvas = canvasRef.current;
+    if (!overlayCanvas) return;
     setDownloading(true);
     try {
-      const dataUrl = canvas.toDataURL('image/png');
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = width;
+      exportCanvas.height = height;
+      const eCtx = exportCanvas.getContext('2d');
+      if (!eCtx) return;
+
+      eCtx.fillStyle = bg;
+      eCtx.fillRect(0, 0, width, height);
+
+      if (activeImageSrc) {
+        await new Promise<void>((resolve) => {
+          const bgImg = new Image();
+          bgImg.crossOrigin = 'anonymous';
+          bgImg.onload = () => {
+            const scale = Math.max(width / bgImg.width, height / bgImg.height);
+            const drawW = bgImg.width * scale;
+            const drawH = bgImg.height * scale;
+            eCtx.drawImage(bgImg, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
+            resolve();
+          };
+          bgImg.onerror = () => resolve();
+          bgImg.src = activeImageSrc;
+        });
+      }
+
+      eCtx.drawImage(overlayCanvas, 0, 0);
+
+      const dataUrl = exportCanvas.toDataURL('image/png');
       const link = document.createElement('a');
       link.download = `${brandKeyStr}-social-card-${Date.now()}.png`;
       link.href = dataUrl;
@@ -294,19 +289,29 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
 
   return (
     <div className={`flex flex-col items-center space-y-3 ${className}`}>
-      {/* Visual Card Preview */}
       <div
-        className="relative rounded-xl overflow-hidden shadow-2xl border border-white/10 w-full aspect-square max-w-[420px] bg-black/60 group"
-        style={{ boxShadow: `0 20px 40px -15px ${accent}25` }}
+        className="relative rounded-xl overflow-hidden shadow-2xl border border-white/10 w-full aspect-square max-w-[420px] group"
+        style={{ backgroundColor: bg, boxShadow: `0 20px 40px -15px ${accent}25` }}
       >
+        {/* Native HTML Image Layer (immune to Canvas CORS tainting) */}
+        {activeImageSrc && (
+          <img
+            src={activeImageSrc}
+            alt={resolvedHeadline || brandName}
+            onError={() => setImgLoadFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none"
+          />
+        )}
+
+        {/* Transparent Typography & Brand Frame Canvas */}
         <canvas
           ref={canvasRef}
-          className="w-full h-full object-contain block"
+          className="relative z-10 w-full h-full object-contain block"
           style={{ imageRendering: 'crisp-edges' }}
         />
 
         {showActions && (
-          <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 p-4">
+          <div className="absolute inset-0 z-20 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 p-4">
             <button
               type="button"
               onClick={handleDownload}
@@ -334,7 +339,7 @@ export const SocialCardCanvas: React.FC<SocialCardCanvasProps> = ({
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             {aiImageData
               ? 'Gemini AI + 1080p Card'
-              : loadedBgImage
+              : activeImageSrc
               ? 'Pixabay Photo + 1080p Card'
               : '1080×1080 Native Card'}
           </span>
