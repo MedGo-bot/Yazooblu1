@@ -19,6 +19,7 @@ import {
   Square,
   Volume2,
   VolumeX,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { BRANDS, BrandKey, Channel, ProductionPackage, CHANNEL_SPECS } from '../types';
 import { SocialCardCanvas } from './SocialCardCanvas';
@@ -48,6 +49,7 @@ interface SavedStudioDraft {
   selectedAudience: string;
   selectedChannels: Channel[];
   includeMasterVo: boolean;
+  generateAiImage: boolean;
   topic: string;
   timestamp: number;
 }
@@ -115,6 +117,11 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     return typeof initialSaved?.includeMasterVo === 'boolean' ? initialSaved.includeMasterVo : false;
   });
 
+  // Optional Gemini custom AI image generation (Pixabay photos/videos run automatically)
+  const [generateAiImage, setGenerateAiImage] = useState<boolean>(() => {
+    return typeof initialSaved?.generateAiImage === 'boolean' ? initialSaved.generateAiImage : false;
+  });
+
   const [topic, setTopic] = useState<string>(() => {
     if (initialTopic) return initialTopic;
     if (typeof initialSaved?.topic === 'string' && initialSaved.topic.trim().length > 0) {
@@ -168,6 +175,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     selectedAudience,
     selectedChannels,
     includeMasterVo,
+    generateAiImage,
     topic,
   });
 
@@ -177,9 +185,10 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       selectedAudience,
       selectedChannels,
       includeMasterVo,
+      generateAiImage,
       topic,
     };
-  }, [selectedBrandKey, selectedAudience, selectedChannels, includeMasterVo, topic]);
+  }, [selectedBrandKey, selectedAudience, selectedChannels, includeMasterVo, generateAiImage, topic]);
 
   const saveDraftToStorage = useCallback(() => {
     try {
@@ -193,6 +202,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         selectedAudience: current.selectedAudience,
         selectedChannels: current.selectedChannels,
         includeMasterVo: current.includeMasterVo,
+        generateAiImage: current.generateAiImage,
         topic: current.topic,
         timestamp: now,
       };
@@ -239,6 +249,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     setSelectedAudience(currentBrand?.audiences?.[0] || '');
     setSelectedChannels(['LinkedIn']);
     setIncludeMasterVo(false);
+    setGenerateAiImage(false);
     setTopic(currentBrand?.sampleTopics?.[0] || '');
     setLastSavedTime(null);
     setAutoSaveState('idle');
@@ -267,6 +278,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
           : ['LinkedIn']
       );
       setIncludeMasterVo(Boolean(savedForBrand.includeMasterVo));
+      setGenerateAiImage(Boolean(savedForBrand.generateAiImage));
       setTopic(savedForBrand.topic || newBrand?.sampleTopics?.[0] || '');
       setLastSavedTime(savedForBrand.timestamp ? new Date(savedForBrand.timestamp) : null);
       setAutoSaveState(savedForBrand.timestamp ? 'saved' : 'idle');
@@ -278,6 +290,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       }
       setSelectedChannels(['LinkedIn']);
       setIncludeMasterVo(false);
+      setGenerateAiImage(false);
       setLastSavedTime(null);
       setAutoSaveState('idle');
       setShowRestoredNotice(false);
@@ -397,16 +410,22 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
     const timer2 = setTimeout(() => {
       setPipelineStep(3);
-      setStatusMessage('3/3 Visual Director crafting native card overlays & prompts...');
+      setStatusMessage(
+        generateAiImage
+          ? '3/3 Visual Director fetching Pixabay B-roll & generating Gemini AI artwork...'
+          : '3/3 Visual Director fetching Pixabay photography/video & rendering 1080p card...'
+      );
     }, 1400);
 
     try {
       const generatedList: ProductionPackage[] = [];
       let sharedMasterVoScript = '';
+      let sharedAiImage: string | undefined = undefined;
 
       for (let i = 0; i < selectedChannels.length; i++) {
         const ch = selectedChannels[i];
         const chSupportsVo = VIDEO_VO_CHANNELS.includes(ch) && includeMasterVo;
+        const shouldGenerateAiArt = generateAiImage && i === 0;
 
         setStatusMessage(
           `Generating ${brand.name} package for ${ch} (${i + 1} of ${selectedChannels.length})...`
@@ -422,6 +441,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             channel: ch,
             topic,
             include_voiceover: chSupportsVo,
+            generate_ai_image: shouldGenerateAiArt,
           }),
         });
 
@@ -431,21 +451,26 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         }
 
         const data = await response.json();
-        if (data?.draft) {
-          const pkg: ProductionPackage = { ...data.draft };
+        const rawDraft = data?.draft || data;
+        if (rawDraft && (rawDraft.post_body || rawDraft.socialCopy || rawDraft.id)) {
+          const pkg: ProductionPackage = { ...rawDraft };
 
           if (!chSupportsVo) {
-            // Strip voiceover from text-only channels or when Master VO is disabled
             pkg.voiceover_script = '';
             pkg.voiceoverScript = '';
           } else {
-            // Reuse the exact same master VO script across all video platforms in this campaign
             if (!sharedMasterVoScript) {
               sharedMasterVoScript = pkg.voiceoverScript || pkg.voiceover_script || '';
             } else {
               pkg.voiceover_script = sharedMasterVoScript;
               pkg.voiceoverScript = sharedMasterVoScript;
             }
+          }
+
+          if (pkg.image_card_data) {
+            sharedAiImage = pkg.image_card_data;
+          } else if (sharedAiImage) {
+            pkg.image_card_data = sharedAiImage;
           }
 
           generatedList.push(pkg);
@@ -791,6 +816,35 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 {includeMasterVo && hasVideoChannelSelected ? 'VO Enabled (1 Master)' : 'Text + Card Only'}
               </button>
             </div>
+
+            {/* Visual & Video Source Gate (Pixabay Automatic + Optional Gemini AI Art) */}
+            <div className="mt-2.5 p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <ImageIcon className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    Visual Media Engine (Pixabay HD Photos/Video + Optional Gemini AI Art)
+                  </div>
+                  <p className="text-[11px] text-neutral-400 font-mono">
+                    {generateAiImage
+                      ? 'Pixabay HD photo/video + custom Gemini AI editorial artwork enabled.'
+                      : 'Pixabay HD photo & B-roll video auto-fetched (toggle Gemini AI Art for bespoke illustrations).'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setGenerateAiImage((v) => !v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition shrink-0 cursor-pointer ${
+                  generateAiImage
+                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                    : 'bg-neutral-900 text-neutral-300 border border-neutral-700 hover:border-neutral-500'
+                }`}
+              >
+                {generateAiImage ? 'Gemini AI Art: ON' : 'Pixabay + 1080p Card'}
+              </button>
+            </div>
           </div>
 
           {/* Editorial Angle / Source Signal */}
@@ -1133,14 +1187,17 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 </div>
               )}
 
-              {(activePreviewDraft.cardText || activePreviewDraft.visual_headline) && (
+              {(activePreviewDraft.cardText || activePreviewDraft.visual_headline || activePreviewDraft.topic) && (
                 <div className="space-y-1.5">
                   <span className="font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
-                    Card Visual
+                    Card Visual & Media Assets
                   </span>
                   <SocialCardCanvas
-                    text={activePreviewDraft.cardText || activePreviewDraft.visual_headline || ''}
+                    headline={activePreviewDraft.visual_headline || activePreviewDraft.cardText || activePreviewDraft.topic}
                     brandKey={selectedBrandKey}
+                    photoUrl={activePreviewDraft.photo_url}
+                    aiImageData={activePreviewDraft.image_card_data}
+                    videoUrl={activePreviewDraft.video_url}
                   />
                 </div>
               )}
