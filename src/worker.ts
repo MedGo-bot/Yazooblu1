@@ -136,6 +136,7 @@ const ELEVENLABS_BRAND_VOICES: Record<
 };
 
 let cachedVoiceMap: Record<string, string> | null = null;
+let schemaEnsured = false;
 
 function hexToBytes(hex: string): Uint8Array {
   if (hex.length % 2 !== 0) return new Uint8Array(0);
@@ -313,19 +314,26 @@ async function resolveElevenLabsVoice(
   };
 }
 
+const PIXABAY_HEADERS = {
+  'User-Agent': 'YazooBlu-Studio/1.0 (https://yazooblu.theinternationalconsortiumofcreatives.com)',
+  Accept: 'application/json',
+};
+
 async function fetchPixabayAssets(
   apiKey: string | undefined,
   query: string,
   wantVideo: boolean
-): Promise<{ photoUrl?: string; videoUrl?: string }> {
-  if (!apiKey) return {};
+): Promise<{ photoUrl?: string; videoUrl?: string; status: string }> {
+  if (!apiKey) return { status: 'pixabay_key_missing' };
   const q = encodeURIComponent((query || 'architecture').trim().slice(0, 60));
   let photoUrl: string | undefined;
   let videoUrl: string | undefined;
+  const notes: string[] = [];
 
   try {
     const photoRes = await fetch(
-      `https://pixabay.com/api/?key=${apiKey}&q=${q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=10`
+      `https://pixabay.com/api/?key=${apiKey}&q=${q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=10`,
+      { headers: PIXABAY_HEADERS }
     );
     if (photoRes.ok) {
       const photoData = (await photoRes.json()) as { hits?: any[] };
@@ -333,15 +341,19 @@ async function fetchPixabayAssets(
       const curated =
         hits.find((h) => (h.downloads || 0) < 60000 && h.largeImageURL) || hits[0] || null;
       photoUrl = curated?.largeImageURL || curated?.webformatURL;
+      if (!photoUrl) notes.push(`0_photo_hits:${query}`);
+    } else {
+      notes.push(`photo_http_${photoRes.status}`);
     }
-  } catch (e) {
-    console.warn('Pixabay photo fetch error:', e);
+  } catch (e: any) {
+    notes.push(`photo_err:${e?.message || 'failed'}`);
   }
 
   if (wantVideo) {
     try {
       const vidRes = await fetch(
-        `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}&safesearch=true&per_page=10`
+        `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}&safesearch=true&per_page=10`,
+        { headers: PIXABAY_HEADERS }
       );
       if (vidRes.ok) {
         const vidData = (await vidRes.json()) as { hits?: any[] };
@@ -352,28 +364,41 @@ async function fetchPixabayAssets(
           curatedVid?.videos?.medium?.url ||
           curatedVid?.videos?.small?.url ||
           curatedVid?.videos?.large?.url;
+        if (!videoUrl) notes.push(`0_video_hits:${query}`);
+      } else {
+        notes.push(`video_http_${vidRes.status}`);
       }
-    } catch (e) {
-      console.warn('Pixabay video fetch error:', e);
+    } catch (e: any) {
+      notes.push(`video_err:${e?.message || 'failed'}`);
     }
   }
 
-  return { photoUrl, videoUrl };
+  return {
+    photoUrl,
+    videoUrl,
+    status: notes.length > 0 ? notes.join('|') : 'ok',
+  };
 }
 
 async function generateGeminiEditorialImage(
   apiKey: string | undefined,
   prompt: string
-): Promise<string | undefined> {
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || !prompt) return undefined;
+): Promise<{ imageData?: string; status: string }> {
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || !prompt) {
+    return { status: 'gemini_key_missing' };
+  }
 
-  // Uses the single GEMINI_API_KEY across supported image-output models
-  const imageModels = [
+  const cleanPrompt = `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.`;
+  const errors: string[] = [];
+
+  // 1. Try Gemini native multimodal image models
+  const geminiImageModels = [
+    'gemini-2.5-flash-image',
     'gemini-2.5-flash-image-preview',
     'gemini-2.0-flash-exp-image-generation',
   ];
 
-  for (const model of imageModels) {
+  for (const model of geminiImageModels) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
@@ -381,15 +406,7 @@ async function generateGeminiEditorialImage(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.`,
-                  },
-                ],
-              },
-            ],
+            contents: [{ parts: [{ text: cleanPrompt }] }],
             generationConfig: {
               responseModalities: ['IMAGE'],
             },
@@ -397,20 +414,55 @@ async function generateGeminiEditorialImage(
         }
       );
 
-      if (!res.ok) continue;
+      if (!res.ok) {
+        errors.push(`${model}:${res.status}`);
+        continue;
+      }
       const data = (await res.json()) as any;
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const imgPart = parts.find((p: any) => p.inlineData?.data);
       if (imgPart?.inlineData?.data) {
         const mime = imgPart.inlineData.mimeType || 'image/png';
-        return `data:${mime};base64,${imgPart.inlineData.data}`;
+        return {
+          imageData: `data:${mime};base64,${imgPart.inlineData.data}`,
+          status: `ok:${model}`,
+        };
       }
-    } catch {
-      // Fall through to next model
+    } catch (e: any) {
+      errors.push(`${model}:err`);
     }
   }
 
-  return undefined;
+  // 2. Fallback to Imagen 3 :predict endpoint
+  try {
+    const imagenRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instances: [{ prompt: cleanPrompt }],
+          parameters: { sampleCount: 1, aspectRatio: '1:1' },
+        }),
+      }
+    );
+    if (imagenRes.ok) {
+      const imgJson = (await imagenRes.json()) as any;
+      const b64 = imgJson?.predictions?.[0]?.bytesBase64Encoded;
+      if (b64) {
+        return {
+          imageData: `data:image/png;base64,${b64}`,
+          status: 'ok:imagen-3.0-generate-002',
+        };
+      }
+    } else {
+      errors.push(`imagen-3:${imagenRes.status}`);
+    }
+  } catch {
+    errors.push('imagen-3:err');
+  }
+
+  return { status: errors.join('|') || 'unavailable' };
 }
 
 function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -428,6 +480,17 @@ function getSql(env: Env) {
     max: 5,
     fetch_types: false,
   });
+}
+
+async function ensureMediaColumns(sql: postgres.Sql) {
+  if (schemaEnsured) return;
+  try {
+    await sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS photo_url TEXT`;
+    await sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS video_url TEXT`;
+    schemaEnsured = true;
+  } catch (e) {
+    console.warn('Media column check skipped:', e);
+  }
 }
 
 function getAiClient(env: Env): GoogleGenAI | null {
@@ -522,12 +585,16 @@ function generateFallbackPackage(
   };
 }
 
-async function insertDraft(sql: postgres.Sql, draft: ProductionPackage) {
+async function insertDraft(
+  sql: postgres.Sql,
+  draft: ProductionPackage & { photo_url?: string; video_url?: string }
+) {
+  await ensureMediaColumns(sql);
   await sql`
     INSERT INTO drafts (
       id, brand_key, brand_name, channel, audience, topic, magazine_column,
       hook_options, selected_hook, post_body, voiceover_script,
-      visual_headline, image_prompt, hashtags, status, rejection_reason, created_at
+      visual_headline, image_prompt, photo_url, video_url, hashtags, status, rejection_reason, created_at
     ) VALUES (
       ${draft.id},
       ${draft.brand_key},
@@ -542,6 +609,8 @@ async function insertDraft(sql: postgres.Sql, draft: ProductionPackage) {
       ${draft.voiceover_script || ''},
       ${draft.visual_headline || ''},
       ${draft.image_prompt || ''},
+      ${draft.photo_url || null},
+      ${draft.video_url || null},
       ${draft.hashtags || ''},
       ${draft.status || 'pending_review'},
       ${draft.rejection_reason || null},
@@ -557,7 +626,6 @@ export default {
     const { pathname } = url;
     const method = request.method;
 
-    // Serve static frontend assets for non-API requests
     if (!pathname.startsWith('/api/')) {
       return env.ASSETS.fetch(request);
     }
@@ -571,6 +639,7 @@ export default {
         return json({
           status: 'ok',
           database: 'connected',
+          gemini_configured: Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
           elevenlabs_configured: Boolean(env.ELEVENLABS_API_KEY),
           pixabay_configured: Boolean(env.PIXABAY_API_KEY),
           server_time: result[0]?.server_time,
@@ -678,6 +747,7 @@ export default {
 
       // ==================== DRAFTS CRUD ROUTES ====================
       if (pathname === '/api/drafts' && method === 'GET') {
+        await ensureMediaColumns(sql);
         let rows = await sql`SELECT * FROM drafts ORDER BY created_at DESC`;
         if (rows.length === 0 && Array.isArray(INITIAL_DRAFTS) && INITIAL_DRAFTS.length > 0) {
           for (const seed of INITIAL_DRAFTS) {
@@ -690,7 +760,7 @@ export default {
 
       if (pathname === '/api/drafts' && method === 'POST') {
         const body = (await request.json()) as any;
-        const newDraft: ProductionPackage = {
+        const newDraft: ProductionPackage & { photo_url?: string; video_url?: string } = {
           ...body,
           id: `draft-${Date.now()}`,
           status: body.status || 'pending_review',
@@ -714,6 +784,7 @@ export default {
 
       const draftIdMatch = pathname.match(/^\/api\/drafts\/([^/]+)$/);
       if (draftIdMatch && method === 'PUT') {
+        await ensureMediaColumns(sql);
         const id = decodeURIComponent(draftIdMatch[1]);
         const body = (await request.json()) as any;
         const existing = await sql`SELECT * FROM drafts WHERE id = ${id}`;
@@ -733,6 +804,8 @@ export default {
             voiceover_script = ${merged.voiceover_script || ''},
             visual_headline = ${merged.visual_headline || ''},
             image_prompt = ${merged.image_prompt || ''},
+            photo_url = ${merged.photo_url || null},
+            video_url = ${merged.video_url || null},
             hashtags = ${merged.hashtags || ''},
             status = ${merged.status || 'pending_review'},
             rejection_reason = ${merged.rejection_reason || null}
@@ -792,9 +865,9 @@ export default {
         const orient = orientation === 'vertical' || orientation === 'horizontal' ? orientation : 'all';
         const pixabayUrl = `https://pixabay.com/api/?key=${apiKey}&q=${q}&image_type=photo&orientation=${orient}&safesearch=true&per_page=15`;
 
-        const res = await fetch(pixabayUrl);
+        const res = await fetch(pixabayUrl, { headers: PIXABAY_HEADERS });
         if (!res.ok) {
-          return json({ configured: true, photo: null, error: 'Pixabay photo lookup failed' });
+          return json({ configured: true, photo: null, error: `Pixabay HTTP ${res.status}` });
         }
         const data = (await res.json()) as { hits?: any[] };
         const hits = Array.isArray(data.hits) ? data.hits : [];
@@ -827,9 +900,9 @@ export default {
         const q = encodeURIComponent((query || 'architecture').trim());
         const pixabayUrl = `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}&safesearch=true&per_page=20`;
 
-        const res = await fetch(pixabayUrl);
+        const res = await fetch(pixabayUrl, { headers: PIXABAY_HEADERS });
         if (!res.ok) {
-          return json({ configured: true, video: null, candidates: [] });
+          return json({ configured: true, video: null, candidates: [], error: `Pixabay HTTP ${res.status}` });
         }
         const data = (await res.json()) as { hits?: any[] };
         const hits = Array.isArray(data.hits) ? data.hits : [];
@@ -1093,11 +1166,11 @@ Generate a complete production package conforming strictly to this JSON schema:
         }
 
         const pixabayQuery = (pkgData.pixabay_query || defaultQuery).trim();
-        const [pixabayAssets, aiImageData] = await Promise.all([
+        const [pixabayAssets, geminiImg] = await Promise.all([
           fetchPixabayAssets(env.PIXABAY_API_KEY, pixabayQuery, isVideoChannel),
           generate_ai_image
             ? generateGeminiEditorialImage(env.GEMINI_API_KEY, pkgData.image_prompt || topic)
-            : Promise.resolve(undefined),
+            : Promise.resolve({ imageData: undefined, status: 'skipped' }),
         ]);
 
         const draft: ProductionPackage & {
@@ -1120,14 +1193,21 @@ Generate a complete production package conforming strictly to this JSON schema:
           image_prompt: pkgData.image_prompt || '',
           photo_url: pixabayAssets.photoUrl,
           video_url: pixabayAssets.videoUrl,
-          image_card_data: aiImageData,
+          image_card_data: geminiImg.imageData,
           hashtags: pkgData.hashtags || '',
           status: 'pending_review',
           created_at: new Date().toISOString(),
         };
 
         await insertDraft(sql, draft);
-        return json({ draft, source });
+        return json({
+          draft,
+          source,
+          media_status: {
+            pixabay: pixabayAssets.status,
+            gemini_image: geminiImg.status,
+          },
+        });
       }
 
       if (pathname === '/api/ai/suggest-topics' && method === 'POST') {
