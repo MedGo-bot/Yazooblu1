@@ -24,27 +24,29 @@ interface SessionUser {
   email: string;
   name: string | null;
   role: string;
+  expires_at?: string;
 }
 
 const SESSION_COOKIE = 'yazooblu_session';
-const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30-day sliding session
+const SESSION_RENEW_THRESHOLD_MS = 15 * 24 * 60 * 60 * 1000;
 const VIDEO_CHANNELS: Channel[] = ['LinkedIn', 'Instagram', 'TikTok', 'YouTube', 'Facebook'];
 
-const BRAND_DEFAULT_PIXABAY_QUERIES: Record<string, string> = {
-  nuecofab: 'renewable energy battery storage',
-  fyrrion: 'cybersecurity network data center',
-  porch_md: 'doctor digital tablet clinical',
-  bhw_pr: 'capitol building architecture strategy',
-  bes_outkast: 'bespoke tailored suit wool',
-  creatives: 'contemporary art gallery studio',
-  hilton_head: 'oceanfront coastal luxury resort',
+const BRAND_DEFAULT_PIXABAY_QUERIES: Record<string, { primary: string; fallback: string }> = {
+  nuecofab: { primary: 'solar power', fallback: 'industrial' },
+  fyrrion: { primary: 'server room', fallback: 'technology' },
+  porch_md: { primary: 'doctor tablet', fallback: 'medical' },
+  bhw_pr: { primary: 'capitol building', fallback: 'architecture' },
+  bes_outkast: { primary: 'tailored suit', fallback: 'fashion' },
+  creatives: { primary: 'art gallery', fallback: 'studio' },
+  hilton_head: { primary: 'coastal resort', fallback: 'ocean' },
 };
 
 const SYSTEM_RULES = `
 You are the Executive Multi-Brand Editorial Studio Manager directing 3 specialized team members:
 1. Social Copywriter (native hooks calibrated to algorithmic psychology, platform body adhering to strict character counts, hashtags)
 2. Voiceover Director (cadenced 30-45s script with timestamps [0:00-0:03 Hook] and audio tone)
-3. Visual Director (bold 4-7 word graphic overlay text, generative image prompt, and 2-3 word Pixabay search query)
+3. Visual Director (bold 4-7 word graphic overlay text, generative image prompt, and 1-2 word literal Pixabay search query obeying brand picture/video rules)
 
 BRAND PERSONAS & VOICE REQUIREMENTS:
 - BH&W PR: Sovereign Strategist / Crisis Counsel. Institutional, discreet, calculated, measured authority. Narrative architecture, asymmetry, institutional risk, strategic silence, crisis perimeter. Negative constraint: Never use consumer PR slang ("buzz", "viral", "PR stunts", "influencer").
@@ -214,7 +216,7 @@ async function getAuthenticatedUser(
   if (!sessionId) return null;
 
   const rows = await sql<SessionUser[]>`
-    SELECT u.id, u.email, u.name, u.role
+    SELECT u.id, u.email, u.name, u.role, s.expires_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.id = ${sessionId}
@@ -223,7 +225,16 @@ async function getAuthenticatedUser(
     LIMIT 1
   `;
 
-  return rows[0] ?? null;
+  const user = rows[0] ?? null;
+  if (user && user.expires_at) {
+    const remainingMs = new Date(user.expires_at).getTime() - Date.now();
+    if (remainingMs < SESSION_RENEW_THRESHOLD_MS) {
+      const nextExpiry = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+      await sql`UPDATE sessions SET expires_at = ${nextExpiry} WHERE id = ${sessionId}`.catch(() => {});
+    }
+  }
+
+  return user;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -319,79 +330,165 @@ const PIXABAY_HEADERS = {
   Accept: 'application/json',
 };
 
+async function resolveMediaLexicon(
+  sql: postgres.Sql,
+  brandKey: string,
+  contextText: string
+): Promise<{
+  photoQuery: string;
+  videoQuery: string;
+  category: string;
+  bannedTerms: string;
+  matchedTheme: string;
+}> {
+  try {
+    const rows = await sql<
+      Array<{
+        theme_slug: string;
+        trigger_keywords: string[];
+        photo_query: string;
+        video_query: string;
+        pixabay_category: string;
+        banned_terms: string;
+        is_default: boolean;
+      }>
+    >`
+      SELECT theme_slug, trigger_keywords, photo_query, video_query, pixabay_category, banned_terms, is_default
+      FROM brand_media_lexicon
+      WHERE brand_key = ${brandKey}
+    `;
+
+    const haystack = contextText.toLowerCase();
+    let bestRow = rows.find((r) => r.is_default) || rows[0];
+    let bestScore = 0;
+
+    for (const row of rows) {
+      const keywords = Array.isArray(row.trigger_keywords) ? row.trigger_keywords : [];
+      const score = keywords.reduce(
+        (acc, kw) => (kw && haystack.includes(kw.toLowerCase()) ? acc + 1 : acc),
+        0
+      );
+      if (score > bestScore) {
+        bestScore = score;
+        bestRow = row;
+      }
+    }
+
+    if (bestRow) {
+      return {
+        photoQuery: bestRow.photo_query,
+        videoQuery: bestRow.video_query,
+        category: bestRow.pixabay_category || '',
+        bannedTerms: bestRow.banned_terms || '',
+        matchedTheme: bestRow.theme_slug,
+      };
+    }
+  } catch (err) {
+    console.warn('brand_media_lexicon lookup fallback:', err);
+  }
+
+  const fallback = BRAND_DEFAULT_PIXABAY_QUERIES[brandKey] || {
+    primary: 'architecture',
+    fallback: 'building',
+  };
+  return {
+    photoQuery: fallback.primary,
+    videoQuery: fallback.primary,
+    category: '',
+    bannedTerms: '',
+    matchedTheme: 'code_fallback',
+  };
+}
+
 async function fetchPixabayAssets(
   apiKey: string | undefined,
-  query: string,
+  photoQuery: string,
+  videoQuery: string,
+  fallbackQuery: string,
+  category: string,
   wantVideo: boolean
 ): Promise<{ photoUrl?: string; videoUrl?: string; status: string }> {
   if (!apiKey) return { status: 'pixabay_key_missing' };
-  const q = encodeURIComponent((query || 'architecture').trim().slice(0, 60));
-  let photoUrl: string | undefined;
-  let videoUrl: string | undefined;
-  const notes: string[] = [];
 
-  try {
-    const photoRes = await fetch(
-      `https://pixabay.com/api/?key=${apiKey}&q=${q}&image_type=photo&orientation=horizontal&safesearch=true&per_page=10`,
+  const searchPhoto = async (term: string, cat: string) => {
+    const q = encodeURIComponent(term.trim().slice(0, 50));
+    const catParam = cat ? `&category=${encodeURIComponent(cat)}` : '';
+    const res = await fetch(
+      `https://pixabay.com/api/?key=${apiKey}&q=${q}${catParam}&image_type=photo&orientation=horizontal&safesearch=true&per_page=10`,
       { headers: PIXABAY_HEADERS }
     );
-    if (photoRes.ok) {
-      const photoData = (await photoRes.json()) as { hits?: any[] };
-      const hits = Array.isArray(photoData.hits) ? photoData.hits : [];
-      const curated =
-        hits.find((h) => (h.downloads || 0) < 60000 && h.largeImageURL) || hits[0] || null;
-      photoUrl = curated?.largeImageURL || curated?.webformatURL;
-      if (!photoUrl) notes.push(`0_photo_hits:${query}`);
-    } else {
-      notes.push(`photo_http_${photoRes.status}`);
-    }
-  } catch (e: any) {
-    notes.push(`photo_err:${e?.message || 'failed'}`);
+    if (!res.ok) return { url: undefined, http: res.status };
+    const data = (await res.json()) as { hits?: any[] };
+    const hits = Array.isArray(data.hits) ? data.hits : [];
+    const curated =
+      hits.find((h) => (h.downloads || 0) < 60000 && h.largeImageURL) || hits[0] || null;
+    return { url: curated?.largeImageURL || curated?.webformatURL, http: 200 };
+  };
+
+  const searchVideo = async (term: string, cat: string) => {
+    const q = encodeURIComponent(term.trim().slice(0, 50));
+    const catParam = cat ? `&category=${encodeURIComponent(cat)}` : '';
+    const res = await fetch(
+      `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}${catParam}&safesearch=true&per_page=10`,
+      { headers: PIXABAY_HEADERS }
+    );
+    if (!res.ok) return { url: undefined, http: res.status };
+    const data = (await res.json()) as { hits?: any[] };
+    const hits = Array.isArray(data.hits) ? data.hits : [];
+    const curated =
+      hits.find((h) => (h.downloads || 0) < 40000 && h.videos) || hits[0] || null;
+    const url =
+      curated?.videos?.medium?.url ||
+      curated?.videos?.small?.url ||
+      curated?.videos?.large?.url;
+    return { url, http: 200 };
+  };
+
+  // Step 1: Primary query with category
+  let photoRes = await searchPhoto(photoQuery, category);
+  // Step 2: Retry primary query without category restriction
+  if (!photoRes.url && category) {
+    photoRes = await searchPhoto(photoQuery, '');
+  }
+  // Step 3: Guaranteed single-noun brand fallback
+  if (!photoRes.url && fallbackQuery && fallbackQuery !== photoQuery) {
+    photoRes = await searchPhoto(fallbackQuery, '');
   }
 
+  let videoUrl: string | undefined;
+  let videoStatus = '';
   if (wantVideo) {
-    try {
-      const vidRes = await fetch(
-        `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}&safesearch=true&per_page=10`,
-        { headers: PIXABAY_HEADERS }
-      );
-      if (vidRes.ok) {
-        const vidData = (await vidRes.json()) as { hits?: any[] };
-        const hits = Array.isArray(vidData.hits) ? vidData.hits : [];
-        const curatedVid =
-          hits.find((h) => (h.downloads || 0) < 40000 && h.videos) || hits[0] || null;
-        videoUrl =
-          curatedVid?.videos?.medium?.url ||
-          curatedVid?.videos?.small?.url ||
-          curatedVid?.videos?.large?.url;
-        if (!videoUrl) notes.push(`0_video_hits:${query}`);
-      } else {
-        notes.push(`video_http_${vidRes.status}`);
-      }
-    } catch (e: any) {
-      notes.push(`video_err:${e?.message || 'failed'}`);
+    let vidRes = await searchVideo(videoQuery, category);
+    if (!vidRes.url && category) {
+      vidRes = await searchVideo(videoQuery, '');
     }
+    if (!vidRes.url && fallbackQuery && fallbackQuery !== videoQuery) {
+      vidRes = await searchVideo(fallbackQuery, '');
+    }
+    videoUrl = vidRes.url;
+    if (!videoUrl) videoStatus = `|video_${vidRes.http}`;
   }
 
   return {
-    photoUrl,
+    photoUrl: photoRes.url,
     videoUrl,
-    status: notes.length > 0 ? notes.join('|') : 'ok',
+    status: photoRes.url ? `ok${videoStatus}` : `no_photo_${photoRes.http}${videoStatus}`,
   };
 }
 
 async function generateGeminiEditorialImage(
   apiKey: string | undefined,
-  prompt: string
+  prompt: string,
+  bannedTerms?: string
 ): Promise<{ imageData?: string; status: string }> {
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || !prompt) {
     return { status: 'gemini_key_missing' };
   }
 
-  const cleanPrompt = `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.`;
+  const exclusionText = bannedTerms ? ` Strictly exclude: ${bannedTerms}.` : '';
+  const cleanPrompt = `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.${exclusionText}`;
   const errors: string[] = [];
 
-  // 1. Try Gemini native multimodal image models
   const geminiImageModels = [
     'gemini-2.5-flash-image',
     'gemini-2.5-flash-image-preview',
@@ -428,12 +525,11 @@ async function generateGeminiEditorialImage(
           status: `ok:${model}`,
         };
       }
-    } catch (e: any) {
+    } catch {
       errors.push(`${model}:err`);
     }
   }
 
-  // 2. Fallback to Imagen 3 :predict endpoint
   try {
     const imagenRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${apiKey}`,
@@ -470,6 +566,7 @@ function json(data: unknown, status = 200, extraHeaders?: Record<string, string>
     status,
     headers: {
       'Content-Type': 'application/json',
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
       ...(extraHeaders || {}),
     },
   });
@@ -580,7 +677,7 @@ function generateFallbackPackage(
     voiceover_script: voiceoverScript,
     visual_headline: visualHeadline.slice(0, 56),
     image_prompt: imagePrompt,
-    pixabay_query: BRAND_DEFAULT_PIXABAY_QUERIES[brandKey] || 'executive architecture',
+    pixabay_query: BRAND_DEFAULT_PIXABAY_QUERIES[brandKey]?.primary || 'architecture',
     hashtags: tags,
   };
 }
@@ -1111,7 +1208,21 @@ export default {
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
 
         const isVideoChannel = VIDEO_CHANNELS.includes(channel as Channel);
-        const defaultQuery = BRAND_DEFAULT_PIXABAY_QUERIES[brand.key] || 'executive architecture';
+        const brandMediaDefaults = BRAND_DEFAULT_PIXABAY_QUERIES[brand.key] || {
+          primary: 'architecture',
+          fallback: 'building',
+        };
+        const mediaLexicon = await resolveMediaLexicon(
+          sql,
+          brand.key,
+          `${topic} ${audience || ''} ${magazine_column || ''}`
+        );
+        const pictureRulesText = brand.pictureRules
+          ? JSON.stringify(brand.pictureRules)
+          : 'Editorial high-contrast photography';
+        const videoRulesText = brand.videoRules
+          ? JSON.stringify(brand.videoRules)
+          : 'Steady architectural B-roll';
 
         const prompt = `
 Brand: ${brand.name} (${brand_key})
@@ -1120,6 +1231,9 @@ Rhetorical Posture: ${brand.posture}
 Mandatory Lexicon Anchors: ${Array.isArray(brand.lexicon) ? brand.lexicon.join(', ') : ''}
 Negative Constraints: ${brand.negativeConstraints}
 Forbidden Slang/Terms: ${[...(brand.forbiddenWords || []), ...UNIVERSAL_FORBIDDEN_WORDS].join(', ')}
+Mandatory Picture Rules: ${pictureRulesText}
+Mandatory Video Rules: ${videoRulesText}
+Banned Visual Elements: ${mediaLexicon.bannedTerms || 'clipart, cartoons, generic smiling stock models'}
 ${magazine_column ? `Magazine Column / Section Desk: ${magazine_column}` : ''}
 
 Target Audience Segment: ${audience}
@@ -1135,8 +1249,8 @@ Generate a complete production package conforming strictly to this JSON schema:
   "post_body": "Platform body copy tailored specifically for ${channel}. For Bluesky: STRICTLY UNDER 300 CHARACTERS. For Threads: STRICTLY UNDER 300 CHARACTERS. For Pinterest: STRICTLY UNDER 800 CHARACTERS. For X: STRICTLY UNDER 260 CHARACTERS. For TikTok: UNDER 250 CHARACTERS with visual video cue. For LinkedIn: 150-250 words with crisp line breaks. Never use forbidden words.",
   "voiceover_script": "${include_voiceover ? 'Timed 30-45s script with exact timestamps [0:00-0:03 Hook], [0:03-0:15 Tension], [0:15-0:30 Diagnostic], [0:30-0:45 Command] followed by [Music / Tone: audio atmosphere]' : ''}",
   "visual_headline": "Bold headline for card overlay (4 to 7 words, specific to the topic)",
-  "image_prompt": "Cinematic visual prompt reflecting the brand's aesthetic and color tone without embedded text",
-  "pixabay_query": "2 to 3 concrete English nouns for stock photo/video search (e.g. '${defaultQuery}')",
+  "image_prompt": "Cinematic visual prompt strictly obeying Mandatory Picture Rules and excluding Banned Visual Elements, with zero embedded text or letters",
+  "pixabay_query": "1 to 2 simple literal stock-photo nouns obeying Mandatory Picture Rules (e.g. '${mediaLexicon.photoQuery}')",
   "hashtags": "#Tag1 #Tag2 #Tag3 #Tag4"
 }
 `;
@@ -1165,11 +1279,30 @@ Generate a complete production package conforming strictly to this JSON schema:
           pkgData = generateFallbackPackage(brand.key, brand.name, audience, channel, topic);
         }
 
-        const pixabayQuery = (pkgData.pixabay_query || defaultQuery).trim();
+        const resolvedPhotoQuery =
+          mediaLexicon.matchedTheme !== 'code_fallback'
+            ? mediaLexicon.photoQuery
+            : (pkgData.pixabay_query || brandMediaDefaults.primary).trim();
+        const resolvedVideoQuery =
+          mediaLexicon.matchedTheme !== 'code_fallback'
+            ? mediaLexicon.videoQuery
+            : resolvedPhotoQuery;
+
         const [pixabayAssets, geminiImg] = await Promise.all([
-          fetchPixabayAssets(env.PIXABAY_API_KEY, pixabayQuery, isVideoChannel),
+          fetchPixabayAssets(
+            env.PIXABAY_API_KEY,
+            resolvedPhotoQuery,
+            resolvedVideoQuery,
+            brandMediaDefaults.fallback,
+            mediaLexicon.category,
+            isVideoChannel
+          ),
           generate_ai_image
-            ? generateGeminiEditorialImage(env.GEMINI_API_KEY, pkgData.image_prompt || topic)
+            ? generateGeminiEditorialImage(
+                env.GEMINI_API_KEY,
+                pkgData.image_prompt || topic,
+                mediaLexicon.bannedTerms
+              )
             : Promise.resolve({ imageData: undefined, status: 'skipped' }),
         ]);
 
@@ -1204,6 +1337,7 @@ Generate a complete production package conforming strictly to this JSON schema:
           draft,
           source,
           media_status: {
+            lexicon_theme: mediaLexicon.matchedTheme,
             pixabay: pixabayAssets.status,
             gemini_image: geminiImg.status,
           },
