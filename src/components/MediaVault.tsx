@@ -59,105 +59,7 @@ export const MediaVault: React.FC<MediaVaultProps> = ({ drafts = [], onUseAssetI
   const [isSubmittingCurate, setIsSubmittingCurate] = useState<boolean>(false);
   const [curateFeedback, setCurateFeedback] = useState<string | null>(null);
 
-  // Seeded high-fidelity curated media vault items
-  const [vaultAssets, setVaultAssets] = useState<VaultAsset[]>([
-    {
-      id: 'v-1',
-      type: 'photo',
-      url: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=1200&q=80',
-      previewUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=600&q=80',
-      title: 'Worsted Wool Micro-Twill & Tailoring Shears',
-      brandKey: 'bes_outkast',
-      tags: ['worsted wool', 'savile row', 'shears', 'sartorial'],
-      downloads: 1420,
-      user: 'Editorial Atelier',
-      dateAdded: '2026-10-12',
-    },
-    {
-      id: 'v-2',
-      type: 'video',
-      url: 'https://cdn.pixabay.com/video/2020/05/25/40149-425178351_medium.mp4',
-      title: 'Savile Row Artisan Hand-Stitching Roped Shoulder',
-      brandKey: 'bes_outkast',
-      tags: ['hand stitch', 'canvassing', 'bespoke', 'tailor'],
-      duration: 18,
-      downloads: 4890,
-      user: 'CraftFilmmaker',
-      dateAdded: '2026-10-12',
-    },
-    {
-      id: 'v-3',
-      type: 'photo',
-      url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80',
-      previewUrl: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=600&q=80',
-      title: 'Monolithic Architectural Perimeter & Discreet Boardroom',
-      brandKey: 'bhw_pr',
-      tags: ['crisis perimeter', 'sovereign', 'corporate', 'architecture'],
-      downloads: 3200,
-      user: 'ArchLens',
-      dateAdded: '2026-10-11',
-    },
-    {
-      id: 'v-4',
-      type: 'video',
-      url: 'https://cdn.pixabay.com/video/2019/04/16/22894-331298492_medium.mp4',
-      title: 'Heavy Industry Duty-Cycle Kinetic Assembly',
-      brandKey: 'nuecofab',
-      tags: ['duty cycle', 'robotics', 'clean tech', 'tensile'],
-      duration: 14,
-      downloads: 8200,
-      user: 'IndustrialEye',
-      dateAdded: '2026-10-10',
-    },
-    {
-      id: 'v-5',
-      type: 'photo',
-      url: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1200&q=80',
-      previewUrl: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=600&q=80',
-      title: 'Zero-Trust Server Rack Telemetry Corridor',
-      brandKey: 'fyrrion',
-      tags: ['telemetry', 'zero trust', 'servers', 'command line'],
-      downloads: 2150,
-      user: 'CyberOps',
-      dateAdded: '2026-10-09',
-    },
-    {
-      id: 'v-6',
-      type: 'photo',
-      url: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1200&q=80',
-      previewUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=600&q=80',
-      title: 'Sharkskin Twill Two-Tone Weave Detail',
-      brandKey: 'bes_outkast',
-      tags: ['sharkskin', 'twill', 'drape', 'fabric texture'],
-      downloads: 940,
-      user: 'LoomMaster',
-      dateAdded: '2026-10-09',
-    },
-    {
-      id: 'v-7',
-      type: 'photo',
-      url: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80',
-      previewUrl: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=600&q=80',
-      title: 'Structural Premises Timber & Air Pathway Forensics',
-      brandKey: 'porch_md',
-      tags: ['forensics', 'premises', 'air pathway', 'timber'],
-      downloads: 1100,
-      user: 'RestorationPro',
-      dateAdded: '2026-10-08',
-    },
-    {
-      id: 'v-8',
-      type: 'photo',
-      url: 'https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=1200&q=80',
-      previewUrl: 'https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=600&q=80',
-      title: 'Kinetic Cross-Disciplinary Visual Space',
-      brandKey: 'creatives',
-      tags: ['spatial rhythm', 'abstract', 'geometry', 'resonance'],
-      downloads: 3800,
-      user: 'AvantGarde',
-      dateAdded: '2026-10-08',
-    },
-  ]);
+  const [vaultAssets, setVaultAssets] = useState<VaultAsset[]>([]);
 
   const draftVaultAssets: VaultAsset[] = drafts
     .filter((draft) => draft.status === 'vault')
@@ -509,10 +411,18 @@ export const MediaVault: React.FC<MediaVaultProps> = ({ drafts = [], onUseAssetI
       {filteredAssets.length === 0 && (
         <div className="py-12 text-center border border-dashed border-neutral-800 rounded-xl space-y-3">
           <Bookmark className="w-8 h-8 text-neutral-600 mx-auto" />
-          <h4 className="text-sm font-bold text-white">No Vault Assets Match Filter</h4>
-          <p className="text-xs text-neutral-400">
-            Try adjusting your search query or curate new media from Pixabay.
-          </p>
+          {draftVaultAssets.length === 0 && vaultAssets.length === 0 ? (
+            <p className="text-xs text-neutral-400">
+              Your Media Vault is empty. Approved and downloaded assets (plus saved Bes Outkast Society items) appear here for 90 days before auto-purging.
+            </p>
+          ) : (
+            <>
+              <h4 className="text-sm font-bold text-white">No Vault Assets Match Filter</h4>
+              <p className="text-xs text-neutral-400">
+                Try adjusting your search query or curate new media from Pixabay.
+              </p>
+            </>
+          )}
         </div>
       )}
 
