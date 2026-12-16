@@ -65,6 +65,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
   const [rejectionReason, setRejectionReason] = useState<string>('');
 
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
+  const [fetchingPhotoId, setFetchingPhotoId] = useState<string | null>(null);
 
   // AI Refinement & Channel Adaptation State
   const [aiRefiningId, setAiRefiningId] = useState<string | null>(null);
@@ -180,6 +181,35 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
     navigator.clipboard.writeText(text);
     setCopiedSection(sectionKey);
     setTimeout(() => setCopiedSection(null), 2000);
+  };
+
+  const handleSelectHook = (draft: ProductionPackage, hook: string) => {
+    const body = draft.post_body || '';
+    const paragraphBreak = body.indexOf('\n\n');
+    const updatedBody = paragraphBreak === -1 ? hook : `${hook}${body.slice(paragraphBreak)}`;
+    onUpdateDraft(draft.id, { selected_hook: hook, post_body: updatedBody });
+  };
+
+  const handleFetchThemePhoto = async (draft: ProductionPackage) => {
+    setFetchingPhotoId(draft.id);
+    try {
+      const response = await fetch('/api/media/pixabay-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: [draft.brand_key, draft.topic, draft.visual_headline].filter(Boolean).join(' '),
+          orientation: 'horizontal',
+        }),
+      });
+      const data = await response.json();
+      if (response.ok && data.photo?.url) {
+        onUpdateDraft(draft.id, { photo_url: data.photo.url });
+      }
+    } catch (err) {
+      console.warn('Theme photo lookup failed:', err);
+    } finally {
+      setFetchingPhotoId(null);
+    }
   };
 
   const handleStartEdit = (draft: ProductionPackage) => {
@@ -458,6 +488,17 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
                         />
                       )}
 
+                      {!draft.photo_url && !draft.video_url && !draft.image_card_data && (
+                        <button
+                          type="button"
+                          onClick={() => handleFetchThemePhoto(draft)}
+                          disabled={fetchingPhotoId === draft.id}
+                          className="mt-2 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs border border-neutral-700 transition cursor-pointer disabled:opacity-50"
+                        >
+                          {fetchingPhotoId === draft.id ? 'Fetching Photo...' : 'Fetch Theme Photo'}
+                        </button>
+                      )}
+
                       {/* Generative Prompt Spec */}
                       <div className="w-full mt-3 p-3 bg-neutral-950/80 border border-neutral-800 rounded-xl text-xs">
                         <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider block mb-1">
@@ -586,9 +627,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
                                       type="radio"
                                       name={`hook-${draft.id}`}
                                       checked={isCurrentSelected}
-                                      onChange={() =>
-                                        onUpdateDraft(draft.id, { selected_hook: h })
-                                      }
+                                      onChange={() => handleSelectHook(draft, h)}
                                       className="mt-0.5 accent-amber-400"
                                     />
                                     <div className="flex-1 font-sans leading-snug">
