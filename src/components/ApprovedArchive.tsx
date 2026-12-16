@@ -30,6 +30,7 @@ interface ApprovedArchiveProps {
     status: DraftStatus,
     extra?: { rejection_reason?: string; scheduled_at?: string }
   ) => void;
+  onUpdateDraft?: (id: string, updates: Partial<ProductionPackage>) => void;
   onReopenDraft: (id: string) => void;
   onNavigateToStudio: () => void;
 }
@@ -37,6 +38,7 @@ interface ApprovedArchiveProps {
 export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   drafts,
   onUpdateStatus,
+  onUpdateDraft,
   onReopenDraft,
   onNavigateToStudio,
 }) => {
@@ -47,6 +49,7 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   const [publishedStatus, setPublishedStatus] = useState<Record<string, boolean>>({});
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
+  const [fetchingPhotoId, setFetchingPhotoId] = useState<string | null>(null);
 
   const approvedDrafts = drafts.filter(
     (d) => d.status === 'approved' && d.brand_key !== 'bes_outkast'
@@ -75,6 +78,28 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
     setTimeout(() => {
       setPublishedStatus((prev) => ({ ...prev, [id]: true }));
     }, 1500);
+  };
+
+  const handleFetchThemePhoto = async (draft: ProductionPackage) => {
+    setFetchingPhotoId(draft.id);
+    try {
+      const response = await fetch('/api/media/pixabay-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: `${draft.brand_name} ${draft.visual_headline || draft.topic}`,
+          orientation: 'horizontal',
+        }),
+      });
+      const data = await response.json();
+      if (response.ok && data.photo?.url) {
+        onUpdateDraft?.(draft.id, { photo_url: data.photo.url });
+      }
+    } catch (err) {
+      console.warn('Theme photo lookup failed:', err);
+    } finally {
+      setFetchingPhotoId(null);
+    }
   };
 
   // Full-featured RFC 4180 compliant CSV Export
@@ -541,10 +566,30 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
                 {isExpanded && (
                   <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 bg-neutral-950/20">
                     <div className="lg:col-span-4 flex flex-col items-center">
-                      <SocialCardCanvas
-                        brandKey={draft.brand_key}
-                        headline={draft.visual_headline}
-                      />
+                      {draft.video_url ? (
+                        <video src={draft.video_url} controls className="w-full rounded-xl" />
+                      ) : draft.photo_url || draft.image_card_data ? (
+                        <img
+                          src={draft.photo_url || draft.image_card_data}
+                          alt={draft.visual_headline || draft.topic}
+                          className="w-full rounded-xl object-cover"
+                        />
+                      ) : (
+                        <>
+                          <SocialCardCanvas
+                            brandKey={draft.brand_key}
+                            headline={draft.visual_headline}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleFetchThemePhoto(draft)}
+                            disabled={fetchingPhotoId === draft.id}
+                            className="mt-2 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs border border-neutral-700 transition cursor-pointer disabled:opacity-50"
+                          >
+                            {fetchingPhotoId === draft.id ? 'Fetching Photo...' : 'Fetch Theme Photo'}
+                          </button>
+                        </>
+                      )}
                     </div>
 
                     <div className="lg:col-span-8 space-y-4">

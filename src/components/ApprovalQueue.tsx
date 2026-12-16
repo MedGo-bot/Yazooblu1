@@ -826,21 +826,6 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDirectMoveToVault(draft)}
-                            className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer border border-neutral-700"
-                            title="Bypass calendar and send directly to media vault"
-                          >
-                            <Archive className="w-3.5 h-3.5 text-neutral-400" /> Move to Vault
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setSchedulingDraft(draft)}
-                            className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer shadow-md"
-                          >
-                            <Calendar className="w-4 h-4" /> Schedule to Calendar
-                          </button>
                         </div>
                       </div>
                     </div>

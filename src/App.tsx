@@ -318,7 +318,7 @@ export const App: React.FC = () => {
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            Approval Queue <span className="text-amber-400 font-bold">({drafts.filter((d) => d.status === 'pending_review').length})</span>
+            Review <span className="text-amber-400 font-bold">({drafts.filter((d) => d.status === 'pending_review').length})</span>
           </button>
 
           <button
@@ -331,7 +331,7 @@ export const App: React.FC = () => {
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            Approved Archive <span className="text-emerald-400 font-bold">({drafts.filter((d) => d.status === 'approved').length})</span>
+            Approval Queue <span className="text-emerald-400 font-bold">({drafts.filter((d) => d.status === 'approved').length})</span>
           </button>
         </div>
       </header>
@@ -493,6 +493,7 @@ export const App: React.FC = () => {
             <ApprovedArchive
               drafts={drafts}
               onUpdateStatus={handleUpdateStatus}
+              onUpdateDraft={handleUpdateDraft}
               onReopenDraft={(id) => handleUpdateStatus(id, 'pending_review' as DraftStatus)}
               onNavigateToStudio={() => {
                 setSelectedBrandKey(null);
