@@ -31,12 +31,12 @@ interface ApprovalQueueProps {
   drafts: ProductionPackage[];
   onUpdateStatus: (
     id: string,
-    status: 'approved' | 'rejected',
-    rejectionReason?: string
+    status: 'pending_review' | 'approved' | 'scheduled' | 'vault' | 'rejected',
+    extra?: { rejection_reason?: string; scheduled_at?: string }
   ) => void;
   onUpdateDraft: (id: string, updated: Partial<ProductionPackage>) => void;
-  onDeleteDraft: (id: string) => void;
-  onNavigateToArchive: () => void;
+  onDeleteDraft?: (id: string) => void;
+  onNavigateToArchive?: () => void;
 }
 
 export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
@@ -217,62 +217,25 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
     if (!schedulingDraft) return;
     setIsSubmittingSchedule(true);
     const scheduledIso = new Date(scheduleDateTime).toISOString();
-
-    try {
-      const res = await fetch('/api/drafts', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: schedulingDraft.id,
-          action: 'APPROVE_AND_SCHEDULE',
-          scheduled_date: scheduledIso,
-          headline: schedulingDraft.visual_headline,
-          content: schedulingDraft.post_body,
-        }),
-      });
-
-      if (res.ok) {
-        onUpdateDraft(schedulingDraft.id, {
-          scheduled_date: scheduledIso,
-          status: 'approved' as any,
-          stage: 'scheduled' as any,
-        });
-        onUpdateStatus(schedulingDraft.id, 'approved');
-      }
-    } catch (err) {
-      console.error('Schedule failed:', err);
-      onUpdateStatus(schedulingDraft.id, 'approved');
-    } finally {
-      setIsSubmittingSchedule(false);
-      setSchedulingDraft(null);
-    }
+    onUpdateStatus(schedulingDraft.id, 'scheduled', { scheduled_at: scheduledIso });
+    onUpdateDraft(schedulingDraft.id, {
+      scheduled_at: scheduledIso,
+      status: 'scheduled',
+    });
+    setIsSubmittingSchedule(false);
+    setSchedulingDraft(null);
   };
 
   // Direct transition: Move directly to Media Vault (stage: 'vault')
   const handleDirectMoveToVault = async (draft: ProductionPackage) => {
-    try {
-      const res = await fetch('/api/drafts', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: draft.id,
-          action: 'MOVE_TO_VAULT',
-          live_url: `https://production.besheawe.com/vault/${draft.id}`,
-        }),
-      });
-      if (res.ok) {
-        onUpdateDraft(draft.id, {
-          status: 'published' as any,
-          stage: 'vault' as any,
-        });
-      }
-    } catch (err) {
-      console.error('Vault move failed:', err);
-    }
+    onUpdateStatus(draft.id, 'vault');
+    onUpdateDraft(draft.id, { status: 'vault' });
   };
 
   const handleConfirmReject = (id: string) => {
-    onUpdateStatus(id, 'rejected', rejectionReason || 'Standard editorial review rejection');
+    onUpdateStatus(id, 'rejected', {
+      rejection_reason: rejectionReason || 'Standard editorial review rejection',
+    });
     setRejectingId(null);
     setRejectionReason('');
   };
@@ -426,6 +389,13 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      onClick={() => onUpdateStatus(draft.id, 'approved')}
+                      className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleStartEdit(draft)}
                       className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium text-xs flex items-center gap-1.5 border border-neutral-700 transition cursor-pointer"
                     >
@@ -443,7 +413,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
                       onClick={() => setRejectingId(draft.id)}
                       className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-rose-950/80 hover:text-rose-300 text-neutral-300 font-medium text-xs flex items-center gap-1.5 border border-neutral-700 transition cursor-pointer"
                     >
-                      <XCircle className="w-4 h-4" /> Reject
+                      <XCircle className="w-4 h-4" /> Send Back to Brand Studios
                     </button>
                     <button
                       type="button"
@@ -465,14 +435,28 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({
                   <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                     {/* Visual Card Column */}
                     <div className="lg:col-span-4 flex flex-col items-center">
-                      <SocialCardCanvas
-                        brandKey={draft.brand_key}
-                        headline={
-                          isEditing
-                            ? editFormData.visual_headline || draft.visual_headline
-                            : draft.visual_headline
-                        }
-                      />
+                      {draft.video_url ? (
+                        <video
+                          src={draft.video_url}
+                          controls
+                          className="w-full max-w-[420px] aspect-square object-cover rounded-xl border border-neutral-800"
+                        />
+                      ) : draft.photo_url || draft.image_card_data ? (
+                        <img
+                          src={draft.photo_url || draft.image_card_data}
+                          alt={draft.visual_headline}
+                          className="w-full max-w-[420px] aspect-square object-cover rounded-xl border border-neutral-800"
+                        />
+                      ) : (
+                        <SocialCardCanvas
+                          brandKey={draft.brand_key}
+                          headline={
+                            isEditing
+                              ? editFormData.visual_headline || draft.visual_headline
+                              : draft.visual_headline
+                          }
+                        />
+                      )}
 
                       {/* Generative Prompt Spec */}
                       <div className="w-full mt-3 p-3 bg-neutral-950/80 border border-neutral-800 rounded-xl text-xs">

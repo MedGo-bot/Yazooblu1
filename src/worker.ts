@@ -730,6 +730,13 @@ export default {
     const sql = getSql(env);
 
     try {
+      await sql`
+        DELETE FROM drafts
+        WHERE status = 'vault'
+          AND vault_expires_at IS NOT NULL
+          AND vault_expires_at <= NOW()
+      `.catch(() => {});
+
       // ==================== HEALTH CHECK ====================
       if (pathname === '/api/health' && method === 'GET') {
         const result = await sql`SELECT NOW() AS server_time`;

@@ -18,19 +18,25 @@ import {
   Check,
   Layers,
 } from 'lucide-react';
-import { BRANDS, BrandKey, ProductionPackage } from '../types';
+import { BRANDS, BrandKey, ProductionPackage, DraftStatus } from '../types';
 import { SocialCardCanvas } from './SocialCardCanvas';
 import { VoiceoverPlayer } from './VoiceoverPlayer';
 import { ExportModal } from './ExportModal';
 
 interface ApprovedArchiveProps {
   drafts: ProductionPackage[];
+  onUpdateStatus: (
+    id: string,
+    status: DraftStatus,
+    extra?: { rejection_reason?: string; scheduled_at?: string }
+  ) => void;
   onReopenDraft: (id: string) => void;
   onNavigateToStudio: () => void;
 }
 
 export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   drafts,
+  onUpdateStatus,
   onReopenDraft,
   onNavigateToStudio,
 }) => {
@@ -42,7 +48,9 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
 
-  const approvedDrafts = drafts.filter((d) => d.status === 'approved');
+  const approvedDrafts = drafts.filter(
+    (d) => d.status === 'approved' && d.brand_key !== 'bes_outkast'
+  );
 
   const filteredDrafts = approvedDrafts.filter((draft) => {
     if (selectedBrandFilter !== 'all' && draft.brand_key !== selectedBrandFilter) {
@@ -211,6 +219,32 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
     navigator.clipboard.writeText(jsonString);
     setCopiedCardId(draft.id);
     setTimeout(() => setCopiedCardId(null), 2000);
+  };
+
+  const handleDownloadAndMoveToVault = async (draft: ProductionPackage) => {
+    const assetUrl = draft.video_url || draft.photo_url || draft.image_card_data;
+    if (assetUrl) {
+      try {
+        const response = await fetch(assetUrl);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `${draft.brand_key}-${draft.id}.${draft.video_url ? 'mp4' : 'png'}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        const link = document.createElement('a');
+        link.href = assetUrl;
+        link.download = `${draft.brand_key}-${draft.id}`;
+        link.click();
+      }
+    } else {
+      handleExportSingleJSON(draft);
+    }
+    onUpdateStatus(draft.id, 'vault');
   };
 
   const handleExportMarkdown = () => {
@@ -416,6 +450,24 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateStatus(draft.id, 'scheduled', {
+                        scheduled_at: new Date(Date.now() + 86400000).toISOString(),
+                      })}
+                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      Move to Schedule
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadAndMoveToVault(draft)}
+                      className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold flex items-center gap-1.5 border border-neutral-700 transition cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-400" />
+                      Download &amp; Move to Vault
+                    </button>
                     {/* Per-card CSV download */}
                     <button
                       onClick={() => handleExportSingleCSV(draft)}

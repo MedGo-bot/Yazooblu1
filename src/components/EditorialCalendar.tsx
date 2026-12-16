@@ -195,7 +195,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
   // Merge any approved drafts from App props into the calendar
   const allSlots = [...slots];
   drafts
-    .filter((d) => d.status === 'approved' || d.scheduled_at)
+    .filter((d) => d.status === 'scheduled' || d.status === 'approved')
     .forEach((d, idx) => {
       if (!allSlots.some((s) => s.id === d.id)) {
         allSlots.push({
@@ -207,7 +207,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
           magazineColumn: d.magazine_column,
           dayOfWeek: (idx + 1) % 7,
           timeStr: d.scheduled_at || '11:00 EST',
-          status: 'approved',
+          status: d.status === 'scheduled' ? 'scheduled' : 'approved',
           hasPhoto: Boolean(d.photo_url || d.image_card_data),
           hasVideo: Boolean(d.video_url),
         });
@@ -245,6 +245,37 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
     if (selectedSlot && selectedSlot.id === id) {
       setSelectedSlot((prev) => (prev ? { ...prev, status: 'published' } : null));
     }
+  };
+
+  const handleDownloadScheduledPackage = async (slot: CalendarSlot) => {
+    const draft = drafts.find((item) => item.id === slot.id);
+    const assetUrl = draft?.video_url || draft?.photo_url || draft?.image_card_data;
+
+    if (assetUrl) {
+      try {
+        const response = await fetch(assetUrl);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `${slot.brandKey}-${slot.id}.${draft?.video_url ? 'mp4' : 'png'}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        const link = document.createElement('a');
+        link.href = assetUrl;
+        link.download = `${slot.brandKey}-${slot.id}`;
+        link.click();
+      }
+    }
+
+    await fetch(`/api/drafts/${encodeURIComponent(slot.id)}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'vault' }),
+    }).catch(() => {});
   };
 
   return (
@@ -615,6 +646,16 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
               </button>
 
               <div className="flex items-center gap-2">
+                {selectedSlot.status === 'scheduled' && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadScheduledPackage(selectedSlot)}
+                    className="py-1.5 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-md"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    Download &amp; Move to Vault
+                  </button>
+                )}
                 {selectedSlot.status !== 'published' && (
                   <button
                     type="button"

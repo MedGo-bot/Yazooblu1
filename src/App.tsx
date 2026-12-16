@@ -3,7 +3,11 @@ import { ProductionStudio } from './components/ProductionStudio';
 import { BrandMatrixViewer } from './components/BrandMatrixViewer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SignInPage } from './components/SignInPage';
-import { ProductionPackage, BRANDS, normalizePackage, BrandKey } from './types';
+import { ProductionPackage, DraftStatus, BRANDS, normalizePackage, BrandKey } from './types';
+import { ApprovalQueue } from './components/ApprovalQueue';
+import { ApprovedArchive } from './components/ApprovedArchive';
+import { EditorialCalendar } from './components/EditorialCalendar';
+import { MediaVault } from './components/MediaVault';
 import {
   LayoutGrid,
   Calendar,
@@ -114,6 +118,55 @@ export const App: React.FC = () => {
     const cleanDraft = normalizePackage(rawDraft);
     setLatestDraft(cleanDraft);
     setDrafts((prev) => [cleanDraft, ...(Array.isArray(prev) ? prev : [])]);
+  };
+
+  const handleUpdateDraft = (id: string, updated: Partial<ProductionPackage>) => {
+    setDrafts((prev) =>
+      prev.map((draft) =>
+        draft.id === id ? normalizePackage({ ...draft, ...updated }) : draft
+      )
+    );
+  };
+
+  const handleUpdateStatus = async (
+    id: string,
+    status: DraftStatus,
+    extra?: { rejection_reason?: string; scheduled_at?: string }
+  ) => {
+    try {
+      const res = await fetch(`/api/drafts/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status, ...extra }),
+      });
+
+      if (res.ok) {
+        const updated = await res.json();
+        const normalized = normalizePackage(updated);
+        setDrafts((prev) =>
+          prev.map((draft) => (draft.id === id ? normalized : draft))
+        );
+      } else {
+        setDrafts((prev) =>
+          prev.map((draft) =>
+            draft.id === id ? normalizePackage({ ...draft, status, ...extra }) : draft
+          )
+        );
+      }
+    } catch {
+      setDrafts((prev) =>
+        prev.map((draft) =>
+          draft.id === id ? normalizePackage({ ...draft, status, ...extra }) : draft
+        )
+      );
+    }
+
+    if (status === 'rejected') {
+      const rejectedDraft = drafts.find((draft) => draft.id === id);
+      if (rejectedDraft) setSelectedBrandKey(rejectedDraft.brand_key);
+      setActiveTab('studios');
+    }
   };
 
   if (checkingSession) {
@@ -265,7 +318,7 @@ export const App: React.FC = () => {
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            Approval Queue <span className="text-amber-400 font-bold">({drafts.length || 5})</span>
+            Approval Queue <span className="text-amber-400 font-bold">({drafts.filter((d) => d.status === 'pending_review').length})</span>
           </button>
 
           <button
@@ -278,7 +331,7 @@ export const App: React.FC = () => {
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            Approved Archive <span className="text-emerald-400 font-bold">({drafts.length || 5})</span>
+            Approved Archive <span className="text-emerald-400 font-bold">({drafts.filter((d) => d.status === 'approved').length})</span>
           </button>
         </div>
       </header>
@@ -405,15 +458,17 @@ export const App: React.FC = () => {
 
           {/* TAB 2: EDITORIAL CALENDAR */}
           {activeTab === 'calendar' && (
-            <div className="p-8 bg-[#131315] border border-neutral-800 rounded-2xl text-center space-y-2">
-              <Calendar className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-              <h3 className="text-sm font-bold font-mono text-white">2027 Editorial Calendar</h3>
-              <p className="text-xs text-neutral-400 font-mono">Hilton Head Leadership Summit Schedule and Release Pacing.</p>
-            </div>
+            <EditorialCalendar
+              drafts={drafts}
+              onNavigateToStudio={(brandKey) => {
+                if (brandKey) setSelectedBrandKey(brandKey);
+                setActiveTab('studios');
+              }}
+            />
           )}
 
           {/* TAB 3: MEDIA VAULT (BRAND MATRIX) */}
-          {activeTab === 'vault' && <BrandMatrixViewer />}
+          {activeTab === 'vault' && <MediaVault drafts={drafts} />}
 
           {/* TAB 4: MAGAZINE DISPATCH */}
           {activeTab === 'magazine' && (
@@ -426,58 +481,24 @@ export const App: React.FC = () => {
 
           {/* TAB 5: APPROVAL QUEUE */}
           {activeTab === 'queue' && (
-            <div className="space-y-4">
-              <h2 className="text-sm font-bold text-white tracking-wide font-mono mb-4">
-                Human Approval Queue ({drafts.length})
-              </h2>
-
-              {drafts.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {drafts.map((draft) => {
-                    const brand = BRANDS[draft.brandKey as BrandKey] || BRANDS['fyrrion'];
-                    const accentColor = brand?.palette?.accent || '#f59e0b';
-
-                    return (
-                      <div
-                        key={draft.id}
-                        className="p-5 rounded-2xl border border-neutral-800 bg-[#131315] shadow-lg space-y-3"
-                        style={{ borderLeftColor: accentColor, borderLeftWidth: '4px' }}
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-mono text-neutral-400 font-bold uppercase">
-                            {draft.brand_name}
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-neutral-950 text-neutral-300 font-mono text-[10px] border border-neutral-800">
-                            {draft.channel}
-                          </span>
-                        </div>
-
-                        <p className="text-xs text-white font-medium leading-relaxed">
-                          {draft.topic}
-                        </p>
-
-                        <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800/80 text-[11px] text-neutral-300 font-sans whitespace-pre-wrap max-h-32 overflow-y-auto">
-                          {draft.socialCopy}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="p-8 text-center text-neutral-500 font-mono text-xs bg-[#131315] rounded-2xl border border-neutral-800">
-                  No content packages currently in the approval queue.
-                </div>
-              )}
-            </div>
+            <ApprovalQueue
+              drafts={drafts}
+              onUpdateStatus={handleUpdateStatus}
+              onUpdateDraft={handleUpdateDraft}
+            />
           )}
 
           {/* TAB 6: APPROVED ARCHIVE */}
           {activeTab === 'archive' && (
-            <div className="p-8 bg-[#131315] border border-neutral-800 rounded-2xl text-center space-y-2">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
-              <h3 className="text-sm font-bold font-mono text-white">Approved Archive</h3>
-              <p className="text-xs text-neutral-400 font-mono">Published and approved summit asset packages.</p>
-            </div>
+            <ApprovedArchive
+              drafts={drafts}
+              onUpdateStatus={handleUpdateStatus}
+              onReopenDraft={(id) => handleUpdateStatus(id, 'pending_review' as DraftStatus)}
+              onNavigateToStudio={() => {
+                setSelectedBrandKey(null);
+                setActiveTab('studios');
+              }}
+            />
           )}
         </ErrorBoundary>
       </main>

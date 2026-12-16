@@ -24,7 +24,7 @@ export type SocialPlatform =
 
 export type Channel = SocialPlatform;
 
-export type DraftStatus = 'pending_review' | 'approved' | 'rejected';
+export type DraftStatus = 'pending_review' | 'approved' | 'scheduled' | 'vault' | 'rejected';
 
 export interface ChannelSpec {
   name: Channel;
@@ -267,6 +267,9 @@ export interface ProductionPackage {
   rejection_reason?: string;
   created_at: string;
   scheduled_at?: string;
+  approved_at?: string;
+  downloaded_at?: string;
+  vault_expires_at?: string;
 }
 
 export function normalizePackage(raw: any): ProductionPackage {

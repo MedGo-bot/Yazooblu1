@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrandKey, BRANDS } from '../types';
+import { BrandKey, BRANDS, ProductionPackage } from '../types';
 import { BrandLogo } from './BrandLogo';
 import {
   Film,
@@ -36,13 +36,15 @@ export interface VaultAsset {
   duration?: number;
   user?: string;
   dateAdded: string;
+  vaultExpiresAt?: string;
 }
 
 interface MediaVaultProps {
+  drafts?: ProductionPackage[];
   onUseAssetInStudio?: (asset: VaultAsset) => void;
 }
 
-export const MediaVault: React.FC<MediaVaultProps> = ({ onUseAssetInStudio }) => {
+export const MediaVault: React.FC<MediaVaultProps> = ({ drafts = [], onUseAssetInStudio }) => {
   const [filterType, setFilterType] = useState<'all' | 'photo' | 'video'>('all');
   const [selectedBrand, setSelectedBrand] = useState<BrandKey | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -157,8 +159,26 @@ export const MediaVault: React.FC<MediaVaultProps> = ({ onUseAssetInStudio }) =>
     },
   ]);
 
+  const draftVaultAssets: VaultAsset[] = drafts
+    .filter((draft) => draft.status === 'vault')
+    .flatMap((draft) => {
+      const assetUrl = draft.video_url || draft.photo_url || draft.image_card_data;
+      if (!assetUrl) return [];
+      return [{
+        id: draft.id,
+        type: draft.video_url ? 'video' : 'photo',
+        url: assetUrl,
+        previewUrl: draft.photo_url || draft.image_card_data,
+        title: draft.topic || draft.visual_headline,
+        brandKey: draft.brand_key,
+        tags: draft.hashtags ? draft.hashtags.split(/\s+/).filter(Boolean) : [],
+        dateAdded: draft.downloaded_at || draft.created_at,
+        vaultExpiresAt: draft.vault_expires_at,
+      }];
+    });
+
   // Filtered Assets
-  const filteredAssets = vaultAssets.filter((asset) => {
+  const filteredAssets = [...draftVaultAssets, ...vaultAssets].filter((asset) => {
     if (filterType !== 'all' && asset.type !== filterType) return false;
     if (selectedBrand !== 'ALL' && asset.brandKey !== selectedBrand) return false;
     if (searchQuery.trim()) {
@@ -407,6 +427,20 @@ export const MediaVault: React.FC<MediaVaultProps> = ({ onUseAssetInStudio }) =>
                   <h4 className="text-xs font-semibold text-neutral-200 mt-1 line-clamp-1 leading-snug">
                     {asset.title}
                   </h4>
+                  {asset.vaultExpiresAt && (() => {
+                    const daysLeft = Math.max(
+                      0,
+                      Math.ceil(
+                        (new Date(asset.vaultExpiresAt).getTime() - Date.now()) /
+                          (24 * 60 * 60 * 1000)
+                      )
+                    );
+                    return (
+                      <span className="inline-flex mt-1 text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-800/60">
+                        Auto-purges in {daysLeft}d
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 {/* Tags */}
