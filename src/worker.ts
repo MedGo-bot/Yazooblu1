@@ -402,11 +402,10 @@ async function resolveMediaLexicon(
 
 async function fetchPixabayAssets(
   apiKey: string | undefined,
-  photoQuery: string,
-  videoQuery: string,
+  query: string,
   fallbackQuery: string,
   category: string,
-  wantVideo: boolean
+  mode: 'photo' | 'video'
 ): Promise<{ photoUrl?: string; videoUrl?: string; status: string }> {
   if (!apiKey) return { status: 'pixabay_key_missing' };
 
@@ -444,36 +443,33 @@ async function fetchPixabayAssets(
     return { url, http: 200 };
   };
 
-  // Step 1: Primary query with category
-  let photoRes = await searchPhoto(photoQuery, category);
-  // Step 2: Retry primary query without category restriction
-  if (!photoRes.url && category) {
-    photoRes = await searchPhoto(photoQuery, '');
-  }
-  // Step 3: Guaranteed single-noun brand fallback
-  if (!photoRes.url && fallbackQuery && fallbackQuery !== photoQuery) {
-    photoRes = await searchPhoto(fallbackQuery, '');
-  }
-
+  let photoUrl: string | undefined;
   let videoUrl: string | undefined;
-  let videoStatus = '';
-  if (wantVideo) {
-    let vidRes = await searchVideo(videoQuery, category);
-    if (!vidRes.url && category) {
-      vidRes = await searchVideo(videoQuery, '');
+  let status: string;
+
+  if (mode === 'photo') {
+    let photoRes = await searchPhoto(query, category);
+    if (!photoRes.url && category) {
+      photoRes = await searchPhoto(query, '');
     }
-    if (!vidRes.url && fallbackQuery && fallbackQuery !== videoQuery) {
-      vidRes = await searchVideo(fallbackQuery, '');
+    if (!photoRes.url && fallbackQuery && fallbackQuery !== query) {
+      photoRes = await searchPhoto(fallbackQuery, '');
     }
-    videoUrl = vidRes.url;
-    if (!videoUrl) videoStatus = `|video_${vidRes.http}`;
+    photoUrl = photoRes.url;
+    status = photoUrl ? 'ok' : `no_photo_${photoRes.http}`;
+  } else {
+    let videoRes = await searchVideo(query, category);
+    if (!videoRes.url && category) {
+      videoRes = await searchVideo(query, '');
+    }
+    if (!videoRes.url && fallbackQuery && fallbackQuery !== query) {
+      videoRes = await searchVideo(fallbackQuery, '');
+    }
+    videoUrl = videoRes.url;
+    status = videoUrl ? 'ok' : `no_video_${videoRes.http}`;
   }
 
-  return {
-    photoUrl: photoRes.url,
-    videoUrl,
-    status: photoRes.url ? `ok${videoStatus}` : `no_photo_${photoRes.http}${videoStatus}`,
-  };
+  return { photoUrl, videoUrl, status };
 }
 
 async function generateGeminiEditorialImage(
@@ -1210,9 +1206,12 @@ export default {
           magazine_column,
           include_voiceover = false,
           generate_ai_image = false,
+          pixabay_mode = 'none',
         } = (await request.json()) as any;
         const brand = BRANDS[brand_key as BrandKey];
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
+        const pixabayMode: 'none' | 'photo' | 'video' =
+          pixabay_mode === 'photo' || pixabay_mode === 'video' ? pixabay_mode : 'none';
 
         const isVideoChannel = VIDEO_CHANNELS.includes(channel as Channel);
         const brandMediaDefaults = BRAND_DEFAULT_PIXABAY_QUERIES[brand.key] || {
@@ -1286,24 +1285,45 @@ Generate a complete production package conforming strictly to this JSON schema:
           pkgData = generateFallbackPackage(brand.key, brand.name, audience, channel, topic);
         }
 
-        const resolvedPhotoQuery =
-          mediaLexicon.matchedTheme !== 'code_fallback'
-            ? mediaLexicon.photoQuery
-            : (pkgData.pixabay_query || brandMediaDefaults.primary).trim();
-        const resolvedVideoQuery =
-          mediaLexicon.matchedTheme !== 'code_fallback'
-            ? mediaLexicon.videoQuery
-            : resolvedPhotoQuery;
+        const visualKeywords = String(pkgData.visual_headline || topic || '')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 5)
+          .join(' ');
+        const pixabayQuery = `${brand.name} ${visualKeywords}`.trim().slice(0, 80);
+
+        const pixabayPromise = (async () => {
+          if (pixabayMode === 'none') {
+            return { photoUrl: undefined, videoUrl: undefined, status: 'skipped' };
+          }
+          try {
+            const assets = await fetchPixabayAssets(
+              env.PIXABAY_API_KEY,
+              pixabayQuery,
+              brandMediaDefaults.fallback,
+              mediaLexicon.category,
+              pixabayMode
+            );
+            const foundUrl = pixabayMode === 'photo' ? assets.photoUrl : assets.videoUrl;
+            if (!foundUrl) {
+              console.warn(
+                `Pixabay ${pixabayMode} search returned no result for "${pixabayQuery}" (${assets.status})`
+              );
+            }
+            return assets;
+          } catch (error) {
+            console.warn(`Pixabay ${pixabayMode} search failed for "${pixabayQuery}":`, error);
+            return {
+              photoUrl: undefined,
+              videoUrl: undefined,
+              status: `pixabay_${pixabayMode}_error`,
+            };
+          }
+        })();
 
         const [pixabayAssets, geminiImg] = await Promise.all([
-          fetchPixabayAssets(
-            env.PIXABAY_API_KEY,
-            resolvedPhotoQuery,
-            resolvedVideoQuery,
-            brandMediaDefaults.fallback,
-            mediaLexicon.category,
-            isVideoChannel
-          ),
+          pixabayPromise,
           generate_ai_image
             ? generateGeminiEditorialImage(
                 env.GEMINI_API_KEY,
