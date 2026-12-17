@@ -400,6 +400,23 @@ async function resolveMediaLexicon(
   };
 }
 
+const PIXABAY_QUERY_STOP_WORDS = new Set([
+  'a', 'an', 'and', 'at', 'for', 'from', 'in', 'of', 'on', 'the', 'to', 'with',
+]);
+
+function sanitizePixabayQuery(query: unknown, fallback = 'architecture'): string {
+  const cleanWords = (value: unknown) =>
+    String(value || '')
+      .replace(/[^a-zA-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .filter((word) => word.length > 1 && !PIXABAY_QUERY_STOP_WORDS.has(word.toLowerCase()));
+  const words = cleanWords(query).slice(0, 6);
+  const fallbackWords = cleanWords(fallback).slice(0, 6);
+  return (words.length > 0 ? words : fallbackWords).join(' ').slice(0, 100).trim() || 'architecture';
+}
+
 async function fetchPixabayAssets(
   apiKey: string | undefined,
   query: string,
@@ -410,13 +427,22 @@ async function fetchPixabayAssets(
   if (!apiKey) return { status: 'pixabay_key_missing' };
 
   const searchPhoto = async (term: string, cat: string) => {
-    const q = encodeURIComponent(term.trim().slice(0, 50));
-    const catParam = cat ? `&category=${encodeURIComponent(cat)}` : '';
-    const res = await fetch(
-      `https://pixabay.com/api/?key=${apiKey}&q=${q}${catParam}&image_type=photo&orientation=horizontal&safesearch=true&per_page=10`,
-      { headers: PIXABAY_HEADERS }
-    );
-    if (!res.ok) return { url: undefined, http: res.status };
+    const params = new URLSearchParams({
+      key: apiKey,
+      q: sanitizePixabayQuery(term, fallbackQuery),
+      image_type: 'photo',
+      orientation: 'horizontal',
+      safesearch: 'true',
+      per_page: '10',
+    });
+    if (cat) params.set('category', cat);
+    const res = await fetch(`https://pixabay.com/api/?${params.toString()}`, {
+      headers: PIXABAY_HEADERS,
+    });
+    if (!res.ok) {
+      const error = (await res.text().catch(() => '')).trim().replace(/\s+/g, ' ').slice(0, 180);
+      return { url: undefined, http: res.status, error };
+    }
     const data = (await res.json()) as { hits?: any[] };
     const hits = Array.isArray(data.hits) ? data.hits : [];
     const curated =
@@ -425,13 +451,20 @@ async function fetchPixabayAssets(
   };
 
   const searchVideo = async (term: string, cat: string) => {
-    const q = encodeURIComponent(term.trim().slice(0, 50));
-    const catParam = cat ? `&category=${encodeURIComponent(cat)}` : '';
-    const res = await fetch(
-      `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}${catParam}&safesearch=true&per_page=10`,
-      { headers: PIXABAY_HEADERS }
-    );
-    if (!res.ok) return { url: undefined, http: res.status };
+    const params = new URLSearchParams({
+      key: apiKey,
+      q: sanitizePixabayQuery(term, fallbackQuery),
+      safesearch: 'true',
+      per_page: '10',
+    });
+    if (cat) params.set('category', cat);
+    const res = await fetch(`https://pixabay.com/api/videos/?${params.toString()}`, {
+      headers: PIXABAY_HEADERS,
+    });
+    if (!res.ok) {
+      const error = (await res.text().catch(() => '')).trim().replace(/\s+/g, ' ').slice(0, 180);
+      return { url: undefined, http: res.status, error };
+    }
     const data = (await res.json()) as { hits?: any[] };
     const hits = Array.isArray(data.hits) ? data.hits : [];
     const curated =
@@ -456,7 +489,9 @@ async function fetchPixabayAssets(
       photoRes = await searchPhoto(fallbackQuery, '');
     }
     photoUrl = photoRes.url;
-    status = photoUrl ? 'ok' : `no_photo_${photoRes.http}`;
+    status = photoUrl
+      ? 'ok'
+      : `no_photo_${photoRes.http}${photoRes.error ? `: ${photoRes.error}` : ''}`;
   } else {
     let videoRes = await searchVideo(query, category);
     if (!videoRes.url && category) {
@@ -466,7 +501,9 @@ async function fetchPixabayAssets(
       videoRes = await searchVideo(fallbackQuery, '');
     }
     videoUrl = videoRes.url;
-    status = videoUrl ? 'ok' : `no_video_${videoRes.http}`;
+    status = videoUrl
+      ? 'ok'
+      : `no_video_${videoRes.http}${videoRes.error ? `: ${videoRes.error}` : ''}`;
   }
 
   return { photoUrl, videoUrl, status };
@@ -961,13 +998,22 @@ export default {
           return json({ configured: false, photo: null });
         }
         const { query, orientation } = (await request.json()) as any;
-        const q = encodeURIComponent((query || 'architecture').trim());
         const orient = orientation === 'vertical' || orientation === 'horizontal' ? orientation : 'all';
-        const pixabayUrl = `https://pixabay.com/api/?key=${apiKey}&q=${q}&image_type=photo&orientation=${orient}&safesearch=true&per_page=15`;
+        const params = new URLSearchParams({
+          key: apiKey,
+          q: sanitizePixabayQuery(query),
+          image_type: 'photo',
+          orientation: orient,
+          safesearch: 'true',
+          per_page: '15',
+        });
+        const pixabayUrl = `https://pixabay.com/api/?${params.toString()}`;
 
         const res = await fetch(pixabayUrl, { headers: PIXABAY_HEADERS });
         if (!res.ok) {
-          return json({ configured: true, photo: null, error: `Pixabay HTTP ${res.status}` });
+          const errorBody = (await res.text().catch(() => '')).trim().replace(/\s+/g, ' ').slice(0, 180);
+          const error = `Pixabay HTTP ${res.status}${errorBody ? `: ${errorBody}` : ''}`;
+          return json({ configured: true, photo: null, error });
         }
         const data = (await res.json()) as { hits?: any[] };
         const hits = Array.isArray(data.hits) ? data.hits : [];
@@ -997,12 +1043,19 @@ export default {
           return json({ configured: false, video: null, candidates: [] });
         }
         const { query } = (await request.json()) as any;
-        const q = encodeURIComponent((query || 'architecture').trim());
-        const pixabayUrl = `https://pixabay.com/api/videos/?key=${apiKey}&q=${q}&safesearch=true&per_page=20`;
+        const params = new URLSearchParams({
+          key: apiKey,
+          q: sanitizePixabayQuery(query),
+          safesearch: 'true',
+          per_page: '20',
+        });
+        const pixabayUrl = `https://pixabay.com/api/videos/?${params.toString()}`;
 
         const res = await fetch(pixabayUrl, { headers: PIXABAY_HEADERS });
         if (!res.ok) {
-          return json({ configured: true, video: null, candidates: [], error: `Pixabay HTTP ${res.status}` });
+          const errorBody = (await res.text().catch(() => '')).trim().replace(/\s+/g, ' ').slice(0, 180);
+          const error = `Pixabay HTTP ${res.status}${errorBody ? `: ${errorBody}` : ''}`;
+          return json({ configured: true, video: null, candidates: [], error });
         }
         const data = (await res.json()) as { hits?: any[] };
         const hits = Array.isArray(data.hits) ? data.hits : [];
