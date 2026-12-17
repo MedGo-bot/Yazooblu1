@@ -44,12 +44,16 @@ const ALL_CHANNELS: { value: Channel; label: string; badge: string; supportsVo: 
 
 const getStorageKey = (brandKey: BrandKey) => `yazooblu_studio_draft_${brandKey}_v3`;
 
+type VisualMediaChoice = 'none' | 'photo' | 'video';
+
 interface SavedStudioDraft {
   selectedBrandKey: BrandKey;
   selectedAudience: string;
   selectedChannels: Channel[];
   includeMasterVo: boolean;
   generateAiImage: boolean;
+  pixabayMediaType?: VisualMediaChoice;
+  geminiMediaType?: VisualMediaChoice;
   topic: string;
   timestamp: number;
 }
@@ -117,10 +121,20 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     return typeof initialSaved?.includeMasterVo === 'boolean' ? initialSaved.includeMasterVo : false;
   });
 
-  // Optional Gemini custom AI image generation (Pixabay photos/videos run automatically)
-  const [generateAiImage, setGenerateAiImage] = useState<boolean>(() => {
-    return typeof initialSaved?.generateAiImage === 'boolean' ? initialSaved.generateAiImage : false;
+  const [pixabayMediaType, setPixabayMediaType] = useState<VisualMediaChoice>(() => {
+    const savedChoice = initialSaved?.pixabayMediaType;
+    return savedChoice === 'none' || savedChoice === 'photo' || savedChoice === 'video'
+      ? savedChoice
+      : 'photo';
   });
+  const [geminiMediaType, setGeminiMediaType] = useState<VisualMediaChoice>(() => {
+    const savedChoice = initialSaved?.geminiMediaType;
+    if (savedChoice === 'none' || savedChoice === 'photo' || savedChoice === 'video') {
+      return savedChoice;
+    }
+    return initialSaved?.generateAiImage ? 'photo' : 'none';
+  });
+  const generateAiImage = geminiMediaType === 'photo';
 
   const [topic, setTopic] = useState<string>(() => {
     if (initialTopic) return initialTopic;
@@ -176,6 +190,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     selectedChannels,
     includeMasterVo,
     generateAiImage,
+    pixabayMediaType,
+    geminiMediaType,
     topic,
   });
 
@@ -186,9 +202,20 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       selectedChannels,
       includeMasterVo,
       generateAiImage,
+      pixabayMediaType,
+      geminiMediaType,
       topic,
     };
-  }, [selectedBrandKey, selectedAudience, selectedChannels, includeMasterVo, generateAiImage, topic]);
+  }, [
+    selectedBrandKey,
+    selectedAudience,
+    selectedChannels,
+    includeMasterVo,
+    generateAiImage,
+    pixabayMediaType,
+    geminiMediaType,
+    topic,
+  ]);
 
   const saveDraftToStorage = useCallback(() => {
     try {
@@ -203,6 +230,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         selectedChannels: current.selectedChannels,
         includeMasterVo: current.includeMasterVo,
         generateAiImage: current.generateAiImage,
+        pixabayMediaType: current.pixabayMediaType,
+        geminiMediaType: current.geminiMediaType,
         topic: current.topic,
         timestamp: now,
       };
@@ -249,7 +278,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
     setSelectedAudience(currentBrand?.audiences?.[0] || '');
     setSelectedChannels(['LinkedIn']);
     setIncludeMasterVo(false);
-    setGenerateAiImage(false);
+    setPixabayMediaType('photo');
+    setGeminiMediaType('none');
     setTopic(currentBrand?.sampleTopics?.[0] || '');
     setLastSavedTime(null);
     setAutoSaveState('idle');
@@ -278,7 +308,20 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
           : ['LinkedIn']
       );
       setIncludeMasterVo(Boolean(savedForBrand.includeMasterVo));
-      setGenerateAiImage(Boolean(savedForBrand.generateAiImage));
+      const savedPixabayChoice = savedForBrand.pixabayMediaType;
+      setPixabayMediaType(
+        savedPixabayChoice === 'none' || savedPixabayChoice === 'photo' || savedPixabayChoice === 'video'
+          ? savedPixabayChoice
+          : 'photo'
+      );
+      const savedGeminiChoice = savedForBrand.geminiMediaType;
+      setGeminiMediaType(
+        savedGeminiChoice === 'none' || savedGeminiChoice === 'photo' || savedGeminiChoice === 'video'
+          ? savedGeminiChoice
+          : savedForBrand.generateAiImage
+          ? 'photo'
+          : 'none'
+      );
       setTopic(savedForBrand.topic || newBrand?.sampleTopics?.[0] || '');
       setLastSavedTime(savedForBrand.timestamp ? new Date(savedForBrand.timestamp) : null);
       setAutoSaveState(savedForBrand.timestamp ? 'saved' : 'idle');
@@ -290,7 +333,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       }
       setSelectedChannels(['LinkedIn']);
       setIncludeMasterVo(false);
-      setGenerateAiImage(false);
+      setPixabayMediaType('photo');
+      setGeminiMediaType('none');
       setLastSavedTime(null);
       setAutoSaveState('idle');
       setShowRestoredNotice(false);
@@ -412,8 +456,10 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       setPipelineStep(3);
       setStatusMessage(
         generateAiImage
-          ? '3/3 Visual Director fetching Pixabay B-roll & generating Gemini AI artwork...'
-          : '3/3 Visual Director fetching Pixabay photography/video & rendering 1080p card...'
+          ? '3/3 Visual Director generating bespoke Gemini AI artwork...'
+          : pixabayMediaType === 'none'
+          ? '3/3 Visual Director rendering the 1080p card...'
+          : `3/3 Visual Director fetching Pixabay ${pixabayMediaType} and rendering the 1080p card...`
       );
     }, 1400);
 
@@ -441,6 +487,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             channel: ch,
             topic,
             include_voiceover: chSupportsVo,
+            pixabay_media_type: pixabayMediaType,
+            gemini_media_type: geminiMediaType,
             generate_ai_image: shouldGenerateAiArt,
           }),
         });
@@ -817,33 +865,83 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               </button>
             </div>
 
-            {/* Visual & Video Source Gate (Pixabay Automatic + Optional Gemini AI Art) */}
+            {/* Pixabay Media Choice */}
             <div className="mt-2.5 p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-start gap-2.5">
-                <ImageIcon className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                <ImageIcon className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="text-xs font-semibold text-white">
-                    Visual Media Engine (Pixabay HD Photos/Video + Optional Gemini AI Art)
+                    Pixabay Media (Free HD Stock)
                   </div>
                   <p className="text-[11px] text-neutral-400 font-mono">
-                    {generateAiImage
-                      ? 'Pixabay HD photo/video + custom Gemini AI editorial artwork enabled.'
-                      : 'Pixabay HD photo & B-roll video auto-fetched (toggle Gemini AI Art for bespoke illustrations).'}
+                    Select a stock image or video, or turn Pixabay media off.
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setGenerateAiImage((v) => !v)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition shrink-0 cursor-pointer ${
-                  generateAiImage
-                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                    : 'bg-neutral-900 text-neutral-300 border border-neutral-700 hover:border-neutral-500'
-                }`}
-              >
-                {generateAiImage ? 'Gemini AI Art: ON' : 'Pixabay + 1080p Card'}
-              </button>
+              <div className="inline-flex shrink-0 rounded-lg border border-neutral-800 bg-neutral-900 p-0.5">
+                {([
+                  { value: 'none', label: 'Off' },
+                  { value: 'photo', label: 'Picture' },
+                  { value: 'video', label: 'Video' },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={pixabayMediaType === option.value}
+                    onClick={() => setPixabayMediaType(option.value)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition cursor-pointer ${
+                      pixabayMediaType === option.value
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Gemini AI Media Choice */}
+            <div className="mt-2.5 p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    Gemini AI Media (Bespoke Generation)
+                  </div>
+                  <p className="text-[11px] text-neutral-400 font-mono">
+                    Picture uses Gemini AI artwork generation; video is coming soon.
+                  </p>
+                </div>
+              </div>
+
+              <div className="inline-flex shrink-0 rounded-lg border border-neutral-800 bg-neutral-900 p-0.5">
+                {([
+                  { value: 'none', label: 'Off' },
+                  { value: 'photo', label: 'Picture' },
+                  { value: 'video', label: 'Video' },
+                ] as const).map((option) => {
+                  const isComingSoon = option.value === 'video';
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={geminiMediaType === option.value}
+                      title={isComingSoon ? 'Coming soon' : undefined}
+                      disabled={isComingSoon}
+                      onClick={() => setGeminiMediaType(option.value)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                        geminiMediaType === option.value
+                          ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                          : 'text-neutral-400 hover:text-white disabled:hover:text-neutral-400'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
