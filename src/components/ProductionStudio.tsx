@@ -1286,8 +1286,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
               )}
 
               {(activePreviewDraft.cardText || activePreviewDraft.visual_headline || activePreviewDraft.topic) && (
-                <div className="space-y-1.5">
-                  <span className="font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
+                <div className="flex flex-col items-center">
+                  <span className="mb-1.5 self-start font-mono uppercase text-[10px] text-neutral-400 font-semibold block">
                     Card Visual & Media Assets
                   </span>
                   <SocialCardCanvas

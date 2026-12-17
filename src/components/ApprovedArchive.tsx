@@ -580,14 +580,16 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
                             brandKey={draft.brand_key}
                             headline={draft.visual_headline}
                           />
-                          <button
-                            type="button"
-                            onClick={() => handleFetchThemePhoto(draft)}
-                            disabled={fetchingPhotoId === draft.id}
-                            className="mt-2 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs border border-neutral-700 transition cursor-pointer disabled:opacity-50"
-                          >
-                            {fetchingPhotoId === draft.id ? 'Fetching Photo...' : 'Fetch Theme Photo'}
-                          </button>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleFetchThemePhoto(draft)}
+                              disabled={fetchingPhotoId === draft.id}
+                              className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs border border-neutral-700 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {fetchingPhotoId === draft.id ? 'Fetching Photo...' : 'Fetch Theme Photo'}
+                            </button>
+                          </div>
                         </>
                       )}
                     </div>
