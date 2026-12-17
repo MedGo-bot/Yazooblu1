@@ -50,6 +50,8 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
   const [fetchingPhotoId, setFetchingPhotoId] = useState<string | null>(null);
+  const [fetchingVideoId, setFetchingVideoId] = useState<string | null>(null);
+  const [themeVideoError, setThemeVideoError] = useState<{ draftId: string; message: string } | null>(null);
 
   const approvedDrafts = drafts.filter(
     (d) => d.status === 'approved' && d.brand_key !== 'bes_outkast'
@@ -99,6 +101,47 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
       console.warn('Theme photo lookup failed:', err);
     } finally {
       setFetchingPhotoId(null);
+    }
+  };
+
+  const handleFetchThemeVideo = async (draft: ProductionPackage) => {
+    setFetchingVideoId(draft.id);
+    setThemeVideoError(null);
+    try {
+      const response = await fetch('/api/media/pixabay-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: `${draft.brand_name} ${draft.visual_headline || draft.topic}`,
+        }),
+      });
+      const data = await response.json();
+      if (data.error || !response.ok || !data.video?.url) {
+        setThemeVideoError({
+          draftId: draft.id,
+          message: data.error || 'No theme video found. Try broader keywords.',
+        });
+        return;
+      }
+
+      onUpdateDraft?.(draft.id, { video_url: data.video.url });
+      try {
+        const saveResponse = await fetch(`/api/drafts/${draft.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ video_url: data.video.url }),
+        });
+        if (!saveResponse.ok) {
+          console.warn('Theme video persistence failed:', saveResponse.status);
+        }
+      } catch (err) {
+        console.warn('Theme video persistence failed:', err);
+      }
+    } catch (err) {
+      console.warn('Theme video lookup failed:', err);
+      setThemeVideoError({ draftId: draft.id, message: 'Theme video lookup failed. Please try again.' });
+    } finally {
+      setFetchingVideoId(null);
     }
   };
 
@@ -589,7 +632,20 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
                             >
                               {fetchingPhotoId === draft.id ? 'Fetching Photo...' : 'Fetch Theme Photo'}
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => handleFetchThemeVideo(draft)}
+                              disabled={fetchingVideoId === draft.id}
+                              className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs border border-neutral-700 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {fetchingVideoId === draft.id ? 'Fetching Video...' : 'Fetch Theme Video'}
+                            </button>
                           </div>
+                          {themeVideoError?.draftId === draft.id && (
+                            <p role="alert" className="mt-2 text-xs text-red-400">
+                              {themeVideoError.message}
+                            </p>
+                          )}
                         </>
                       )}
                     </div>
