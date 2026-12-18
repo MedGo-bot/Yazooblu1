@@ -20,5 +20,8 @@
       "binding": "HYPERDRIVE",
       "id": "6c65ec53853d48b19b44f8f1934e5ef7"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "WORKERS_AI"
+  }
 }

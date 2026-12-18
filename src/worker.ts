@@ -14,6 +14,7 @@ import {
 export interface Env {
   HYPERDRIVE: Hyperdrive;
   ASSETS: Fetcher;
+  WORKERS_AI?: any;
   GEMINI_API_KEY?: string;
   ELEVENLABS_API_KEY?: string;
   PIXABAY_API_KEY?: string;
@@ -510,17 +511,39 @@ async function fetchPixabayAssets(
 }
 
 async function generateGeminiEditorialImage(
+  env: Env,
   apiKey: string | undefined,
   prompt: string,
   bannedTerms?: string
 ): Promise<{ imageData?: string; status: string }> {
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || !prompt) {
+  if (!prompt) {
     return { status: 'gemini_key_missing' };
   }
 
   const exclusionText = bannedTerms ? ` Strictly exclude: ${bannedTerms}.` : '';
-  const cleanPrompt = `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.${exclusionText}`;
+  const safePrompt = `${prompt}. Editorial photography, high contrast, clean composition, no text, no letters, no watermarks.${exclusionText}`;
   const errors: string[] = [];
+
+  if (env.WORKERS_AI) {
+    try {
+      const res = await env.WORKERS_AI.run('@cf/black-forest-labs/flux-1-schnell', {
+        prompt: safePrompt.slice(0, 2048),
+        steps: 4,
+      });
+      if (res && res.image) {
+        return {
+          imageData: `data:image/jpeg;base64,${res.image}`,
+          status: 'ok:workers-ai/flux-1-schnell',
+        };
+      }
+    } catch {
+      errors.push('workers-ai:err');
+    }
+  }
+
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return { status: errors.join('|') || 'gemini_key_missing' };
+  }
 
   const geminiImageModels = [
     'gemini-2.5-flash-image',
@@ -536,7 +559,7 @@ async function generateGeminiEditorialImage(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: cleanPrompt }] }],
+            contents: [{ parts: [{ text: safePrompt }] }],
             generationConfig: {
               responseModalities: ['IMAGE'],
             },
@@ -570,7 +593,7 @@ async function generateGeminiEditorialImage(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          instances: [{ prompt: cleanPrompt }],
+          instances: [{ prompt: safePrompt }],
           parameters: { sampleCount: 1, aspectRatio: '1:1' },
         }),
       }
@@ -1382,6 +1405,7 @@ Generate a complete production package conforming strictly to this JSON schema:
           pixabayPromise,
           generate_ai_image
             ? generateGeminiEditorialImage(
+                env,
                 env.GEMINI_API_KEY,
                 pkgData.image_prompt || topic,
                 mediaLexicon.bannedTerms
@@ -1407,7 +1431,7 @@ Generate a complete production package conforming strictly to this JSON schema:
           voiceover_script: include_voiceover ? pkgData.voiceover_script || '' : '',
           visual_headline: pkgData.visual_headline || topic.split(' ').slice(0, 6).join(' '),
           image_prompt: pkgData.image_prompt || '',
-          photo_url: pixabayAssets.photoUrl,
+          photo_url: pixabay_mode === 'off' ? undefined : pixabayAssets.photoUrl,
           video_url: pixabayAssets.videoUrl,
           image_card_data: geminiImg.imageData,
           hashtags: pkgData.hashtags || '',
