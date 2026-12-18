@@ -446,8 +446,9 @@ async function fetchPixabayAssets(
     }
     const data = (await res.json()) as { hits?: any[] };
     const hits = Array.isArray(data.hits) ? data.hits : [];
-    const curated =
-      hits.find((h) => (h.downloads || 0) < 60000 && h.largeImageURL) || hits[0] || null;
+    const candidates = hits.filter((h) => (h.downloads || 0) < 60000 && h.largeImageURL);
+    const pool = candidates.length ? candidates : hits;
+    const curated = pool[Math.floor(Math.random() * Math.min(pool.length, 10))] || null;
     return { url: curated?.largeImageURL || curated?.webformatURL, http: 200 };
   };
 
@@ -529,6 +530,7 @@ async function generateGeminiEditorialImage(
       const res = await env.WORKERS_AI.run('@cf/black-forest-labs/flux-1-schnell', {
         prompt: safePrompt.slice(0, 2048),
         steps: 4,
+        seed: Math.floor(Math.random() * 2147483647),
       });
       if (res && res.image) {
         return {
@@ -721,7 +723,7 @@ function generateFallbackPackage(
 
   const accentColor = brand?.palette?.accent || brand?.colors?.accent || '#f59e0b';
   const visualHeadline = topic.split(' ').slice(0, 6).join(' ');
-  const imagePrompt = `High-contrast cinematic editorial visual, representing ${brand.name}, color palette accents of ${accentColor} and deep rich background tones, architectural precision, 8k documentary photograph, award-winning editorial composition`;
+  const imagePrompt = `High-contrast cinematic editorial visual depicting "${topic}" for ${brand.name}, color palette accents of ${accentColor} and deep rich background tones, architectural precision, 8k documentary photograph, award-winning editorial composition`;
   const tags = `#${brand.key.replace('_', '')} #${channel.replace(' ', '')} #${(brand?.lexicon?.[0] || 'Leadership').replace(/\s+/g, '')} #ExecutiveLeadership`;
   const voiceoverScript = `[0:00-0:05 Hook]\n"${hooks[0]}"\n\n[0:05-0:18 Context]\n"Too many organizations treat ${topic.toLowerCase()} as a secondary consideration. But in reality, ${(brand?.lexicon?.[1] || 'precision').toLowerCase()} dictates the outcome."\n\n[0:18-0:32 Protocol]\n"When we analyze the underlying architecture, the evidentiary standard leaves no room for ambiguity."\n\n[0:32-0:45 Directive]\n"Ground your decisions in measurable reality. Measure what endures."\n\n[Music / Tone: ${brand?.posture?.slice(0, 40) || 'Measured Gravitas'}]`;
 
@@ -740,7 +742,7 @@ function generateFallbackPackage(
 
 async function insertDraft(
   sql: postgres.Sql,
-  draft: ProductionPackage & { photo_url?: string; video_url?: string }
+  draft: ProductionPackage & { photo_url?: string; video_url?: string; image_card_data?: string }
 ) {
   await ensureMediaColumns(sql);
   await sql`
@@ -762,7 +764,7 @@ async function insertDraft(
       ${draft.voiceover_script || ''},
       ${draft.visual_headline || ''},
       ${draft.image_prompt || ''},
-      ${draft.photo_url || null},
+      ${draft.photo_url || draft.image_card_data || null},
       ${draft.video_url || null},
       ${draft.hashtags || ''},
       ${draft.status || 'pending_review'},
