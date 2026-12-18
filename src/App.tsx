@@ -128,6 +128,24 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleDeleteDraft = async (draftId: string) => {
+    try {
+      const res = await fetch(`/api/drafts/${encodeURIComponent(draftId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      if (res.ok) {
+        setDrafts((prev) => prev.filter((draft) => draft.id !== draftId));
+        setLatestDraft((prev) => (prev?.id === draftId ? null : prev));
+      } else {
+        console.warn(`Failed to delete draft: ${res.status}`);
+      }
+    } catch (err) {
+      console.warn('Failed to delete draft:', err);
+    }
+  };
+
   const handleUpdateStatus = async (
     id: string,
     status: DraftStatus,
@@ -485,6 +503,7 @@ export const App: React.FC = () => {
               drafts={drafts}
               onUpdateStatus={handleUpdateStatus}
               onUpdateDraft={handleUpdateDraft}
+              onDeleteDraft={handleDeleteDraft}
             />
           )}
 
@@ -494,6 +513,7 @@ export const App: React.FC = () => {
               drafts={drafts}
               onUpdateStatus={handleUpdateStatus}
               onUpdateDraft={handleUpdateDraft}
+              onDeleteDraft={handleDeleteDraft}
               onReopenDraft={(id) => handleUpdateStatus(id, 'pending_review' as DraftStatus)}
               onNavigateToStudio={() => {
                 setSelectedBrandKey(null);
