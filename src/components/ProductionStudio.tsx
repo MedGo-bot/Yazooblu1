@@ -136,6 +136,12 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
   });
   const generateAiImage = geminiMediaType === 'photo';
 
+  useEffect(() => {
+    if (geminiMediaType === 'video') {
+      setIncludeMasterVo(false);
+    }
+  }, [geminiMediaType]);
+
   const [topic, setTopic] = useState<string>(() => {
     if (initialTopic) return initialTopic;
     if (typeof initialSaved?.topic === 'string' && initialSaved.topic.trim().length > 0) {
@@ -470,7 +476,8 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
       for (let i = 0; i < selectedChannels.length; i++) {
         const ch = selectedChannels[i];
-        const chSupportsVo = VIDEO_VO_CHANNELS.includes(ch) && includeMasterVo;
+        const chSupportsVo =
+          VIDEO_VO_CHANNELS.includes(ch) && includeMasterVo && geminiMediaType !== 'video';
         const shouldGenerateAiArt = generateAiImage && i === 0;
 
         setStatusMessage(
@@ -487,7 +494,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             channel: ch,
             topic,
             include_voiceover: chSupportsVo,
-            pixabay_media_type: pixabayMediaType,
+            pixabay_mode: pixabayMediaType,
             gemini_media_type: geminiMediaType,
             generate_ai_image: shouldGenerateAiArt,
           }),
@@ -853,15 +860,17 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
               <button
                 type="button"
-                disabled={!hasVideoChannelSelected}
+                disabled={!hasVideoChannelSelected || geminiMediaType === 'video'}
                 onClick={() => setIncludeMasterVo((v) => !v)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                  includeMasterVo && hasVideoChannelSelected
+                  includeMasterVo && hasVideoChannelSelected && geminiMediaType !== 'video'
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : 'bg-neutral-900 text-neutral-300 border border-neutral-700 hover:border-neutral-500'
                 }`}
               >
-                {includeMasterVo && hasVideoChannelSelected ? 'VO Enabled (1 Master)' : 'Text + Card Only'}
+                {includeMasterVo && hasVideoChannelSelected && geminiMediaType !== 'video'
+                  ? 'VO Enabled (1 Master)'
+                  : 'Text + Card Only'}
               </button>
             </div>
 

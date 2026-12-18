@@ -1257,10 +1257,13 @@ export default {
           channel,
           topic,
           magazine_column,
-          include_voiceover = false,
+          include_voiceover: requestedIncludeVoiceover = false,
+          gemini_media_type = 'none',
           generate_ai_image = false,
           pixabay_mode = 'none',
         } = (await request.json()) as any;
+        const include_voiceover =
+          gemini_media_type === 'video' ? false : requestedIncludeVoiceover;
         const brand = BRANDS[brand_key as BrandKey];
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
         const pixabayMode: 'none' | 'photo' | 'video' =
