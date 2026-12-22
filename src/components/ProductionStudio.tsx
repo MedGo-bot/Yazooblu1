@@ -405,6 +405,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
         body: JSON.stringify({
           brand_key: selectedBrandKey,
           audience: selectedAudience,
+          ...(selectedMagazineColumn ? { magazine_column: selectedMagazineColumn } : {}),
         }),
       });
       const contentType = res.headers.get('content-type');

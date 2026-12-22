@@ -1454,9 +1454,12 @@ Generate a complete production package conforming strictly to this JSON schema:
       }
 
       if (pathname === '/api/ai/suggest-topics' && method === 'POST') {
-        const { brand_key, audience } = (await request.json()) as any;
+        const { brand_key, audience, magazine_column } = (await request.json()) as any;
         const brand = BRANDS[brand_key as BrandKey];
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
+        const activeColumn = magazine_column && Array.isArray((brand as any)?.columns)
+          ? (brand as any).columns.find((c: any) => c.id === magazine_column || c.name === magazine_column)
+          : null;
 
         const prompt = `
 You are the Executive Editor for ${brand.name}.
@@ -1465,8 +1468,13 @@ Rhetorical Posture: ${brand.posture}
 Mandatory Lexicon Anchors: ${Array.isArray(brand.lexicon) ? brand.lexicon.join(', ') : ''}
 Negative Constraints: ${brand.negativeConstraints}
 Target Audience: ${audience || brand.audiences?.[0]}
+${activeColumn ? ` Active Magazine Column / Section Desk: ${activeColumn.name}${activeColumn.author ? ` (${activeColumn.author})` : ''}
+Column Subtitle: ${activeColumn.subtitle || ''}
+Column Focus / Description: ${activeColumn.description || ''}
+Column Lexicon Anchors: ${Array.isArray(activeColumn.lexiconAnchors) ? activeColumn.lexiconAnchors.join(', ') : ''}
+` : ''}
 
-Generate 3 urgent, contrarian, and high-impact editorial angles/topics for this brand. Return valid JSON with shape: { "topics": ["...", "...", "..."] }.
+Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifically for ${activeColumn ? `the "${activeColumn.name}" column` : 'this brand'}. Return valid JSON with shape: { "topics": ["...", "...", "..."] }.
 `;
 
         if (aiClient) {
