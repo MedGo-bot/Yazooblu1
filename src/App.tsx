@@ -289,7 +289,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('calendar')}
+            onClick={() => { setSelectedBrandKey(null); setActiveTab('calendar'); }}
             className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'calendar'
                 ? 'bg-neutral-800/90 text-amber-400 border border-amber-500/40 shadow-sm'
@@ -302,7 +302,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('vault')}
+            onClick={() => { setSelectedBrandKey(null); setActiveTab('vault'); }}
             className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'vault'
                 ? 'bg-neutral-800/90 text-amber-400 border border-amber-500/40 shadow-sm'
@@ -315,7 +315,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('magazine')}
+            onClick={() => { setSelectedBrandKey(null); setActiveTab('magazine'); }}
             className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'magazine'
                 ? 'bg-neutral-800/90 text-amber-400 border border-amber-500/40 shadow-sm'
@@ -328,7 +328,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('queue')}
+            onClick={() => { setSelectedBrandKey(null); setActiveTab('queue'); }}
             className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'queue'
                 ? 'bg-neutral-800/90 text-amber-400 border border-amber-500/40 shadow-sm'
@@ -341,7 +341,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('archive')}
+            onClick={() => { setSelectedBrandKey(null); setActiveTab('archive'); }}
             className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'archive'
                 ? 'bg-neutral-800/90 text-amber-400 border border-amber-500/40 shadow-sm'
@@ -455,7 +455,7 @@ export const App: React.FC = () => {
           )}
 
           {/* ACTIVE STUDIO DISPATCH CANVAS */}
-          {(selectedBrandKey || activeTab === 'studios') && selectedBrandKey && (
+          {activeTab === 'studios' && selectedBrandKey && (
             <div className="space-y-4">
               <button
                 type="button"
@@ -469,7 +469,7 @@ export const App: React.FC = () => {
                 initialBrandKey={selectedBrandKey as BrandKey}
                 onDraftCreated={handleDraftCreated}
                 latestDraft={brandScopedLatestDraft}
-                onNavigateToQueue={() => setActiveTab('queue')}
+                onNavigateToQueue={() => { setSelectedBrandKey(null); setActiveTab('queue'); }}
               />
             </div>
           )}
