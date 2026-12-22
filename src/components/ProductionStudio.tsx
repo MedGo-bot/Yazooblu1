@@ -94,8 +94,15 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
   const [selectedBrandKey, setSelectedBrandKey] = useState<BrandKey>(startingBrandKey);
   const brand = BRANDS[selectedBrandKey] || BRANDS['fyrrion'];
+  const brandColumns: Array<{ id: string; name: string; author?: string }> =
+    (brand as any)?.columns || [];
+  const [selectedMagazineColumn, setSelectedMagazineColumn] = useState<string>('');
 
   const initialSaved = loadSavedDraftForBrand(startingBrandKey);
+
+  useEffect(() => {
+    setSelectedMagazineColumn('');
+  }, [selectedBrandKey]);
 
   const [selectedAudience, setSelectedAudience] = useState<string>(() => {
     if (
@@ -493,6 +500,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
             audience: selectedAudience,
             channel: ch,
             topic,
+            magazine_column: selectedMagazineColumn || undefined,
             include_voiceover: chSupportsVo,
             pixabay_mode: pixabayMediaType,
             gemini_media_type: geminiMediaType,
@@ -1008,6 +1016,25 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 </button>
               </div>
             </div>
+            {brandColumns.length > 0 && (
+              <div className="mb-3">
+                <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1.5">
+                  Magazine Column / Section Desk
+                </label>
+                <select
+                  value={selectedMagazineColumn}
+                  onChange={(e) => setSelectedMagazineColumn(e.target.value)}
+                  className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400/50"
+                >
+                  <option value="">General / Unassigned Column</option>
+                  {brandColumns.map((col) => (
+                    <option key={col.id} value={col.id}>
+                      {col.name}{col.author ? ` — ${col.author}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <textarea
               rows={3}
               value={topic}
