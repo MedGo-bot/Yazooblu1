@@ -379,6 +379,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
 
   const [isBrainstorming, setIsBrainstorming] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  const [aiSuggestionSource, setAiSuggestionSource] = useState<string | null>(null);
   const [isAuditing, setIsAuditing] = useState(false);
   const [auditResult, setAuditResult] = useState<{
     compliance_score?: number;
@@ -397,6 +398,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
   const handleBrainstormAngles = async () => {
     setIsBrainstorming(true);
     setAiSuggestions([]);
+    setAiSuggestionSource(null);
     try {
       const res = await fetch('/api/ai/suggest-topics', {
         method: 'POST',
@@ -411,6 +413,7 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
       const contentType = res.headers.get('content-type');
       if (res.ok && contentType && contentType.includes('application/json')) {
         const data = await res.json();
+        if (data?.source) setAiSuggestionSource(data.source);
         if (Array.isArray(data?.topics)) {
           setAiSuggestions(data.topics);
         }
@@ -984,6 +987,21 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                   )}
                   AI Brainstorm Angles
                 </button>
+                {aiSuggestionSource && (
+                  <span
+                    className={`text-[11px] font-mono px-2 py-0.5 rounded-full border ${
+                      aiSuggestionSource === 'gemini-active'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    }`}
+                  >
+                    {aiSuggestionSource === 'gemini-active'
+                      ? 'Live Web (Gemini)'
+                      : aiSuggestionSource === 'column-desk-fallback'
+                        ? 'Column Fallback'
+                        : 'Brand Fallback'}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleRunAudit}
