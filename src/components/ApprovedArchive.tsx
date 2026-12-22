@@ -55,9 +55,7 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   const [fetchingVideoId, setFetchingVideoId] = useState<string | null>(null);
   const [themeVideoError, setThemeVideoError] = useState<{ draftId: string; message: string } | null>(null);
 
-  const approvedDrafts = drafts.filter(
-    (d) => d.status === 'approved' && d.brand_key !== 'bes_outkast'
-  );
+  const approvedDrafts = drafts.filter((d) => d.status === 'approved');
 
   const filteredDrafts = approvedDrafts.filter((draft) => {
     if (selectedBrandFilter !== 'all' && draft.brand_key !== selectedBrandFilter) {

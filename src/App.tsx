@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ProductionStudio } from './components/ProductionStudio';
+import { MagazineIssueAssembler } from './components/MagazineIssueAssembler';
 import { BrandMatrixViewer } from './components/BrandMatrixViewer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SignInPage } from './components/SignInPage';
@@ -490,11 +491,12 @@ export const App: React.FC = () => {
 
           {/* TAB 4: MAGAZINE DISPATCH */}
           {activeTab === 'magazine' && (
-            <div className="p-8 bg-[#131315] border border-neutral-800 rounded-2xl text-center space-y-2">
-              <BookOpen className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-              <h3 className="text-sm font-bold font-mono text-white">Bes Outkast Magazine Dispatch</h3>
-              <p className="text-xs text-neutral-400 font-mono">Sartorial Connoisseur & Cultural Critic Columns.</p>
-            </div>
+            <MagazineIssueAssembler
+              onSelectColumnInStudio={(columnId, sampleTopic) => {
+                setSelectedBrandKey('bes_outkast');
+                setActiveTab('studios');
+              }}
+            />
           )}
 
           {/* TAB 5: APPROVAL QUEUE */}
