@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { ProductionStudio } from './components/ProductionStudio';
-import { MagazineIssueAssembler } from './components/MagazineIssueAssembler';
 import { BrandMatrixViewer } from './components/BrandMatrixViewer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SignInPage } from './components/SignInPage';
@@ -13,7 +12,6 @@ import {
   LayoutGrid,
   Calendar,
   FolderKanban,
-  BookOpen,
   Clock,
   CheckCircle2,
   Activity,
@@ -316,19 +314,6 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => { setSelectedBrandKey(null); setActiveTab('magazine'); }}
-            className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'magazine'
-                ? 'bg-neutral-800/90 text-amber-400 border border-amber-500/40 shadow-sm'
-                : 'text-neutral-400 hover:text-white hover:bg-neutral-800/40'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            Bes Outkast Magazine
-          </button>
-
-          <button
-            type="button"
             onClick={() => { setSelectedBrandKey(null); setActiveTab('queue'); }}
             className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'queue'
@@ -488,16 +473,6 @@ export const App: React.FC = () => {
 
           {/* TAB 3: MEDIA VAULT (BRAND MATRIX) */}
           {activeTab === 'vault' && <MediaVault drafts={drafts} />}
-
-          {/* TAB 4: MAGAZINE DISPATCH */}
-          {activeTab === 'magazine' && (
-            <MagazineIssueAssembler
-              onSelectColumnInStudio={(columnId, sampleTopic) => {
-                setSelectedBrandKey('bes_outkast');
-                setActiveTab('studios');
-              }}
-            />
-          )}
 
           {/* TAB 5: APPROVAL QUEUE */}
           {activeTab === 'queue' && (
