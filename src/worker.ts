@@ -1474,6 +1474,7 @@ Column Focus / Description: ${activeColumn.description || ''}
 Column Lexicon Anchors: ${Array.isArray(activeColumn.lexiconAnchors) ? activeColumn.lexiconAnchors.join(', ') : ''}
 ` : ''}
 
+Use Google Search to find current, recent developments, trends, or news relevant to ${activeColumn ? `"${activeColumn.name}" (${activeColumn.description || activeColumn.subtitle || ''})` : brand.name}.
 Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifically for ${activeColumn ? `the "${activeColumn.name}" column` : 'this brand'}. Return valid JSON with shape: { "topics": ["...", "...", "..."] }.
 `;
 
@@ -1483,17 +1484,41 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
               contents: prompt,
               config: {
                 systemInstruction: SYSTEM_RULES,
-                temperature: 0.45,
-                responseMimeType: 'application/json',
+                temperature: 0.85,
+                tools: [{ googleSearch: {} }],
               },
             });
-            const parsed = JSON.parse(response.text?.trim() || '{}');
+            const rawText = (response.text || '')
+              .trim()
+              .replace(/^```json\s*/i, '')
+              .replace(/^```\s*/i, '')
+              .replace(/```\s*$/i, '')
+              .trim();
+            const parsed = JSON.parse(rawText || '{}');
             if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
               return json({ topics: parsed.topics.slice(0, 3), source: 'gemini-active' });
             }
           } catch (err: any) {
             console.warn('Topic suggestion Gemini call failed, using fallback:', err?.message);
           }
+        }
+
+        if (activeColumn) {
+          const colAnchor =
+            (Array.isArray(activeColumn.lexiconAnchors) && activeColumn.lexiconAnchors[0]) ||
+            activeColumn.name;
+          const colTopics =
+            Array.isArray(activeColumn.archetypeTopics) && activeColumn.archetypeTopics.length >= 3
+              ? activeColumn.archetypeTopics.slice(0, 3)
+              : [
+                  `Why conventional thinking inside ${activeColumn.name} breaks under real-world pressure (${colAnchor})`,
+                  `The overlooked shift redefining ${activeColumn.name} for ${audience || 'readers'} right now`,
+                  `What separates lasting craft in ${activeColumn.name} from short-lived noise`,
+                ];
+          return json({
+            topics: colTopics,
+            source: 'column-desk-fallback',
+          });
         }
 
         const anchor = brand.lexicon?.[0] || 'Strategic Discipline';
