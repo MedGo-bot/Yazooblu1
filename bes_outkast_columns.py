@@ -324,24 +324,20 @@ BOS_COLUMNS = {
         "id": "the_forge",
         "author": "Editorial Desk",
         "focus": (
-            "An examination of personal transformation, discipline, "
-            "resilience, ambition, and the deliberate construction of "
-            "an enduring legacy. The Forge explores the internal work "
-            "behind external achievement, examining the habits, decisions, "
-            "experiences, and challenges that shape individual character. "
-            "Through perspectives on self-mastery, professional development, "
-            "reinvention, and perseverance, the column investigates what "
-            "it takes to build a stronger version of oneself and sustain "
-            "that growth over time."
+            "Physical fitness, strength training, functional conditioning, "
+            "mobility, and recovery. The Forge breaks down practical training "
+            "methods, progressive overload, endurance building, injury prevention, "
+            "and everyday nutrition habits that build durable strength and "
+            "sustainable physical performance."
         ),
         "recommended_channels": ["LinkedIn", "YouTube", "Substack"],
         "sample_topics": [
-            "The Heat and the Anvil: Why Friction Can Become a Catalyst for Transformation",
-            "Building an Enduring Legacy: The Daily Discipline Behind Long-Term Achievement",
-            "Mental Iron: Developing Resilience When Circumstances Test Conviction",
-            "The Architecture of Reinvention: Rebuilding Stronger After Professional Setbacks",
-            "The Discipline of Ambition: Turning Intention Into Consistent Action",
-            "The Long Game: Why Character Matters More Than Short-Term Recognition",
+            "Progressive Overload Without Burnout: Structuring a 4-Day Strength Split",
+            "Zone 2 Conditioning vs. HIIT: Building Cardiovascular Capacity That Lasts",
+            "Joint-Proof Mobility: Warm-Up Protocols That Actually Prevent Injury",
+            "Protein, Hydration, and Sleep: The Recovery Fundamentals Most Lifters Ignore",
+            "Training Around a Busy Schedule: Effective 40-Minute Compound Workouts",
+            "Strength After 40: Preserving Muscle Mass, Bone Density, and Power",
         ],
     },
 

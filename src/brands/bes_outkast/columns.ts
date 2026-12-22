@@ -308,23 +308,29 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     id: 'the_forge',
     name: 'The Forge',
     author: 'Editorial Desk',
-    subtitle: 'Infrared and Hot Workouts & How the right tools can unlock your body of the future',
-    description: 'Workout paaterns that gets results, Workout for each pahse of your life, Who says you have to workout inside, and precision manual to a better you.',
+    subtitle: 'Strength Training, Conditioning & Sustainable Physical Performance',
+    description: 'Practical coverage of strength training, progressive overload, functional conditioning, mobility, injury prevention, recovery, and everyday nutrition habits that build durable strength and sustainable physical performance.',
     recommendedChannels: ALL_BOS_CHANNELS,
     researchQueries: [
-      'Industrial workout machine that are setting the technology trends in 2027',
-      'Leveling past workout to a whole new level of fitness',
-      'Why missing these key areas could hurt your over all workout routine'
+      'Progressive overload programming, strength training splits, and sustainable recovery',
+      'Zone 2 endurance training versus high-intensity interval training: comparative evidence',
+      'Mobility warm-ups, injury prevention, protein intake, hydration, and sleep recovery'
     ],
     archetypeTopics: [
-      'Crucible thermal cycles: to warm up musscles faster, increase local blood flood, and elevate heart rate',
-      'How plyometric or explosive training change my life'
+      'Progressive overload without burnout: structuring a sustainable strength split',
+      'Zone 2 conditioning vs. HIIT: building cardiovascular capacity that lasts',
+      'Mobility and warm-up protocols for safer, more consistent training',
+      'Protein, hydration, and sleep: recovery fundamentals for strength adaptation'
     ],
     lexiconAnchors: [
-      'Pattern-workouts',
-      'Termal or hot workouts',
-      'Plyometric workouts',
-      'Bone and joint Elasticity'
+      'Progressive overload',
+      'Strength training',
+      'Functional conditioning',
+      'Mobility',
+      'Recovery',
+      'Injury prevention',
+      'Endurance',
+      'Everyday nutrition'
     ]
   },
   {
