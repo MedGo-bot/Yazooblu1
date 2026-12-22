@@ -1478,6 +1478,42 @@ Use Google Search to find current, recent developments, trends, or news relevant
 Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifically for ${activeColumn ? `the "${activeColumn.name}" column` : 'this brand'}. Return valid JSON with shape: { "topics": ["...", "...", "..."] }.
 `;
 
+        const queryTerm = activeColumn
+          ? `${activeColumn.name} ${activeColumn.subtitle || ''}`.trim()
+          : brand.name;
+        const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`;
+        try {
+          const rssResponse = await fetch(rssUrl);
+          if (!rssResponse.ok) throw new Error(`Google News RSS returned ${rssResponse.status}`);
+          const rssXml = await rssResponse.text();
+          const liveTopics: string[] = [];
+          for (const item of rssXml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
+            const titleMatch = item[1].match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i);
+            if (!titleMatch) continue;
+            const headline = titleMatch[1]
+              .replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1')
+              .replace(/&(amp|quot|#39|lt|gt);/g, (entity) => ({
+                '&amp;': '&',
+                '&quot;': '"',
+                '&#39;': "'",
+                '&lt;': '<',
+                '&gt;': '>',
+              })[entity]!)
+              .trim()
+              .replace(/\s+-\s+[^-]+$/, '');
+            if (headline) liveTopics.push(`What ${headline} means for ${activeColumn?.name || brand.name}`);
+            if (liveTopics.length === 3) break;
+          }
+          if (liveTopics.length > 0) {
+            return json({
+              topics: liveTopics.slice(0, 3),
+              source: 'google-news-rss',
+            });
+          }
+        } catch (err: any) {
+          console.warn('Google News RSS fetch failed, continuing with Gemini/fallback:', err?.message);
+        }
+
         if (aiClient) {
           try {
             const response: any = await generateWithFallback(aiClient, {
@@ -1508,7 +1544,7 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
             (Array.isArray(activeColumn.lexiconAnchors) && activeColumn.lexiconAnchors[0]) ||
             activeColumn.name;
           const colTopics =
-            Array.isArray(activeColumn.archetypeTopics) && activeColumn.archetypeTopics.length >= 3
+            Array.isArray(activeColumn.archetypeTopics) && activeColumn.archetypeTopics.length > 0
               ? activeColumn.archetypeTopics.slice(0, 3)
               : [
                   `Why conventional thinking inside ${activeColumn.name} breaks under real-world pressure (${colAnchor})`,
