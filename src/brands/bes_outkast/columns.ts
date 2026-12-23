@@ -60,7 +60,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Statutory overreach and liquidity flight: The cost of regulatory friction',
-      'Industrial subsidy distortion: Sovereign capital allocation failures'
+      'Industrial subsidy distortion: Sovereign capital allocation failures',
+      'Tariff architecture and supply-chain repricing: Who absorbs the state tax',
+      'Fiscal mandates vs. industrial capacity: Measuring the real cost of policy command'
     ],
     lexiconAnchors: [
       'Statutory friction',
@@ -87,7 +89,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Generational wealth isolation: Multi-jurisdictional trust mechanics',
-      'Physical sovereign reserves vs counterparty risk in private wealth'
+      'Physical sovereign reserves vs counterparty risk in private wealth',
+      'Family-office concentration risk: Diversifying legacy capital across private assets',
+      'Succession liquidity planning: Protecting heirs from estate drag and forced sales'
     ],
     lexiconAnchors: [
       'Jurisdictional ring-fence',
@@ -112,7 +116,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'The proxy maneuver: Boardroom control without majority equity',
-      'Closed-door diplomacy: Executive negotiation under Chatham House rules'
+      'Closed-door diplomacy: Executive negotiation under Chatham House rules',
+      'Shareholder consent engineering: Building durable voting coalitions',
+      'Crisis succession on the board: Governing leadership transitions without a vacuum'
     ],
     lexiconAnchors: [
       'Boardroom proxy',
@@ -137,7 +143,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Hardening corporate perimeters against active reconnaissance',
-      'Executive transit security protocols in high-volatility transit corridors'
+      'Executive transit security protocols in high-volatility transit corridors',
+      'Insider-threat detection: Controlling access, behavior anomalies, and privileged movement',
+      'Secure communications at the edge: Operational discipline for executive digital traffic'
     ],
     lexiconAnchors: [
       'Perimeter hardening',
@@ -159,7 +167,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Cask allocation economics: Why independent bottlers command the premium market',
-      'First-fill sherry oak vs virgin American oak: Cask chemistry breakdown'
+      'First-fill sherry oak vs virgin American oak: Cask chemistry breakdown',
+      'Angel share and warehouse conditions: How time reshapes barrel yield',
+      'Auction provenance gaps: Reading labels, refills, and distillery records before bidding'
     ],
     lexiconAnchors: [
       'Cask-strength',
@@ -181,7 +191,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Whoes gatekeeping the movie industry: How these recommendation could get you through the door',
-      'Who are the architecture: Of your favorite video game'
+      'Who are the architecture: Of your favorite video game',
+      'Franchise IP worldbuilding: Turning game universes into lasting entertainment systems',
+      'Collector value and comic-market cycles: Which issues reward patient curation'
     ],
     lexiconAnchors: [
       'Entertainment industry gatekeeping',
@@ -203,7 +215,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Statute of Limitations and how it effects cold cases',
-      'What investigators must do when a death mimics foul play'
+      'What investigators must do when a death mimics foul play',
+      'Trace evidence reinvestigation: Re-examining Locard-style transfers with modern tools',
+      'Institutional memory in unsolved cases: Why archives and witness drift break investigations'
     ],
     lexiconAnchors: [
       'Cold Cases',
@@ -227,7 +241,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'High-compression mechanical builds vs factory restriction',
-      'The outlaw garage ethos: Custom fabrication without homologation'
+      'The outlaw garage ethos: Custom fabrication without homologation',
+      'Dyno tuning under load: Extracting repeatable power without sacrificing drivability',
+      'Underground competition craft: Skate, surf, and race builds shaped by counter-culture rules'
     ],
     lexiconAnchors: [
       'Chassis rigidity',
@@ -249,7 +265,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Northwest Passage navigation: Operational hazards in high-latitude transit',
-      'Autonomous expedition planning: Self-sufficient logistics across unmapped territory'
+      'Autonomous expedition planning: Self-sufficient logistics across unmapped territory',
+      'Polar weather routing: Reading pressure systems beyond the forecast model',
+      'Remote resupply discipline: Fuel, food, and recovery margins for frontier transit'
     ],
     lexiconAnchors: [
       'Pack ice navigation',
@@ -273,7 +291,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Mortise and tenon timber framing: Enduring structural integrity without synthetic hardware',
-      'Regional land autonomy: Water rights and soil remediation in the Deep South'
+      'Regional land autonomy: Water rights and soil remediation in the Deep South',
+      'Pattern-welded steel in the forge: Thermal control and honest hand-finishing',
+      'Heirloom tool stewardship: Sharpening, re-handling, and preserving working craft'
     ],
     lexiconAnchors: [
       'Mortise and tenon',
@@ -295,7 +315,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'The multi-passport framework: Cross-border mobility and jurisdiction diversification',
-      'Tax residency disentanglement: Establishing legal domicile outside traditional corridors'
+      'Tax residency disentanglement: Establishing legal domicile outside traditional corridors',
+      'Citizenship planning for global families: Consular, estate, and banking continuity',
+      'Visa corridor strategy: Designing lawful relocation routes around changing entry rules'
     ],
     lexiconAnchors: [
       'Citizenship by investment',
@@ -346,7 +368,9 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     ],
     archetypeTopics: [
       'Navigating the co-founder freeze-out: Legal leverage and board voting power',
-      'Contractual deadlock: Breaking equity impasses without destroying enterprise valuation'
+      'Contractual deadlock: Breaking equity impasses without destroying enterprise valuation',
+      'Operating-agreement remedies: Resolving founder control disputes before litigation',
+      'Board meeting impasse: Restoring quorum, fiduciary process, and executive accountability'
     ],
     lexiconAnchors: [
       'Equity deadlock',
