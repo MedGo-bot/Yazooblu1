@@ -683,10 +683,14 @@ function generateFallbackPackage(
   brandName: string,
   audience: string,
   channel: Channel,
-  topic: string
+  topic: string,
+  activeColumn: any
 ): any {
   const brand = BRANDS[brandKey] || BRANDS['fyrrion'];
-  const lexiconTerms = Array.isArray(brand?.lexicon) ? brand.lexicon.slice(0, 3).join(', ') : 'strategy, alignment';
+  const anchorsText =
+    activeColumn && Array.isArray(activeColumn.lexiconAnchors) && activeColumn.lexiconAnchors.length > 0
+      ? activeColumn.lexiconAnchors.slice(0, 3).join(', ')
+      : (brand.lexicon || []).filter((term: string) => !/worsted wool/i.test(term)).slice(0, 3).join(', ') || brand.name;
   const platformHooks = typeof getPlatformHooks === 'function' ? getPlatformHooks(channel) : [];
 
   let postBody = '';
@@ -703,7 +707,7 @@ function generateFallbackPackage(
   } else if (channel === 'Instagram') {
     postBody = `THE STANDARD OF EXCELLENCE.\n\n${topic}.\n\nIn our domain, ${brand?.lexicon?.[0]?.toLowerCase() || 'rigor'} is not an ornamental phrase. It is the boundary between lasting authority and operational compromise.\n\n1. Establish definitive benchmarks.\n2. Reject cosmetic remedies.\n3. Demand evidentiary precision.\n\nRead the full dossier in our archive.`;
   } else {
-    postBody = `The conversation surrounding ${topic.toLowerCase()} is too often clouded by superficial rhetoric.\n\nIn high-stakes environments, true authority requires grounding in ${lexiconTerms}.\n\nWhen leadership evaluates this challenge, three principles emerge:\n\n1. Structural Reality: Avoid short-term expedients that sacrifice permanent durability.\n2. Telemetry and Evidence: Validate every assertion against verifiable real-world metrics.\n3. Institutional Discipline: Protect core integrity before public posturing.\n\nTrue mastery is recognized not in the volume of claims made, but in the measurable permanence of execution.`;
+    postBody = `The conversation surrounding ${topic.toLowerCase()} is too often clouded by superficial rhetoric.\n\nIn high-stakes environments, true authority requires grounding in ${anchorsText}.\n\nWhen leadership evaluates this challenge, three principles emerge:\n\n1. Structural Reality: Avoid short-term expedients that sacrifice permanent durability.\n2. Telemetry and Evidence: Validate every assertion against verifiable real-world metrics.\n3. Institutional Discipline: Protect core integrity before public posturing.\n\nTrue mastery is recognized not in the volume of claims made, but in the measurable permanence of execution.`;
   }
 
   const selectedHookTemplates = platformHooks.slice(0, 3);
@@ -1291,6 +1295,9 @@ export default {
           gemini_media_type === 'video' ? false : requestedIncludeVoiceover;
         const brand = BRANDS[brand_key as BrandKey];
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
+        const activeColumn = magazine_column && Array.isArray((brand as any)?.columns)
+          ? (brand as any).columns.find((c: any) => c.id === magazine_column || c.name === magazine_column)
+          : null;
         const pixabayMode: 'none' | 'photo' | 'video' =
           pixabay_mode === 'photo' || pixabay_mode === 'video' ? pixabay_mode : 'none';
 
@@ -1363,7 +1370,7 @@ Generate a complete production package conforming strictly to this JSON schema:
         }
 
         if (!pkgData || !pkgData.post_body) {
-          pkgData = generateFallbackPackage(brand.key, brand.name, audience, channel, topic);
+          pkgData = generateFallbackPackage(brand.key, brand.name, audience, channel, topic, activeColumn);
         }
 
         const visualKeywords = String(pkgData.visual_headline || topic || '')
@@ -1454,7 +1461,7 @@ Generate a complete production package conforming strictly to this JSON schema:
       }
 
       if (pathname === '/api/ai/suggest-topics' && method === 'POST') {
-        const { brand_key, audience, magazine_column } = (await request.json()) as any;
+        const { brand_key, audience, magazine_column, topic, angle, source_signal } = (await request.json()) as any;
         const brand = BRANDS[brand_key as BrandKey];
         if (!brand) return json({ error: 'Invalid brand key' }, 400);
         const activeColumn = magazine_column && Array.isArray((brand as any)?.columns)
@@ -1478,14 +1485,24 @@ Use Google Search to find current, recent developments, trends, or news relevant
 Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifically for ${activeColumn ? `the "${activeColumn.name}" column` : 'this brand'}. Return valid JSON with shape: { "topics": ["...", "...", "..."] }.
 `;
 
-        const queryTerm = activeColumn
-          ? `${activeColumn.name} ${activeColumn.subtitle || ''}`.trim()
-          : brand.name;
+        const userQuery = [topic, angle, source_signal].find(
+          (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
+        )?.trim();
+        const queryTerm =
+          userQuery ||
+          (activeColumn ? `${activeColumn.name} ${activeColumn.subtitle || ''}`.trim() : '') ||
+          'leadership business culture trends';
         const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`;
+        let rssError: string | undefined;
         try {
-          const rssResponse = await fetch(rssUrl);
-          if (!rssResponse.ok) throw new Error(`Google News RSS returned ${rssResponse.status}`);
-          const rssXml = await rssResponse.text();
+          const rssRes = await fetch(rssUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; YazoobluBot/1.0)',
+              'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+            },
+          });
+          if (!rssRes.ok) throw new Error(`RSS HTTP ${rssRes.status}`);
+          const rssXml = await rssRes.text();
           const liveTopics: string[] = [];
           for (const item of rssXml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
             const titleMatch = item[1].match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i);
@@ -1511,6 +1528,7 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
             });
           }
         } catch (err: any) {
+          rssError = err?.message || String(err);
           console.warn('Google News RSS fetch failed, continuing with Gemini/fallback:', err?.message);
         }
 
@@ -1554,6 +1572,7 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
           return json({
             topics: colTopics,
             source: 'column-desk-fallback',
+            debugError: rssError || undefined,
           });
         }
 
@@ -1565,6 +1584,7 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
             `What separates durable ${brand.name} execution from short-lived noise`,
           ],
           source: 'studio-autonomous-engine',
+          debugError: rssError || undefined,
         });
       }
 
