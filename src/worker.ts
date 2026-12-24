@@ -1484,6 +1484,7 @@ Generate a complete production package conforming strictly to this JSON schema:
           'leadership business culture trends';
         const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`;
         let rssError: string | undefined;
+        let geminiError: string | undefined;
         const rssHeadlines: string[] = [];
         try {
           const rssRes = await fetch(rssUrl, {
@@ -1556,6 +1557,20 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
 `;
 
         if (aiClient) {
+  const parseGeminiTopics = (response: any): string[] => {
+    const rawText = (response.text || '')
+      .trim()
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```\s*$/i, '')
+      .trim();
+    const parsed = JSON.parse(rawText || '{}');
+    if (!Array.isArray(parsed.topics) || parsed.topics.length === 0) {
+      throw new Error('Gemini response did not contain a topics array');
+    }
+    return parsed.topics.slice(0, 4);
+  };
+
           try {
             const response: any = await generateWithFallback(aiClient, {
               contents: prompt,
@@ -1565,18 +1580,25 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
                 tools: [{ googleSearch: {} }],
               },
             });
-            const rawText = (response.text || '')
-              .trim()
-              .replace(/^```json\s*/i, '')
-              .replace(/^```\s*/i, '')
-              .replace(/```\s*$/i, '')
-              .trim();
-            const parsed = JSON.parse(rawText || '{}');
-            if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
-              return json({ topics: parsed.topics.slice(0, 4), source: 'gemini-active' });
-            }
+            return json({ topics: parseGeminiTopics(response), source: 'gemini-active' });
           } catch (err: any) {
-            console.warn('Topic suggestion Gemini call failed, using fallback:', err?.message);
+            geminiError = err?.message || String(err);
+            console.warn('Topic suggestion Gemini call failed, retrying without Google Search:', geminiError);
+          }
+
+          try {
+            const response: any = await generateWithFallback(aiClient, {
+              contents: prompt,
+              config: {
+                systemInstruction: SYSTEM_RULES,
+                temperature: 0.85,
+                responseMimeType: 'application/json',
+              },
+            });
+            return json({ topics: parseGeminiTopics(response), source: 'gemini-active' });
+          } catch (err: any) {
+            geminiError = err?.message || String(err);
+            console.warn('Topic suggestion Gemini retry failed, using fallback:', geminiError);
           }
         }
 
@@ -1602,6 +1624,7 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
             topics: colTopics,
             source: 'column-desk-fallback',
             debugError: rssError || undefined,
+            geminiError: geminiError || undefined,
           });
         }
 
