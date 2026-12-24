@@ -1468,32 +1468,23 @@ Generate a complete production package conforming strictly to this JSON schema:
           ? (brand as any).columns.find((c: any) => c.id === magazine_column || c.name === magazine_column)
           : null;
 
-        const prompt = `
-You are the Executive Editor for ${brand.name}.
-Archetype: ${brand.archetype}
-Rhetorical Posture: ${brand.posture}
-Mandatory Lexicon Anchors: ${Array.isArray(brand.lexicon) ? brand.lexicon.join(', ') : ''}
-Negative Constraints: ${brand.negativeConstraints}
-Target Audience: ${audience || brand.audiences?.[0]}
-${activeColumn ? ` Active Magazine Column / Section Desk: ${activeColumn.name}${activeColumn.author ? ` (${activeColumn.author})` : ''}
-Column Subtitle: ${activeColumn.subtitle || ''}
-Column Focus / Description: ${activeColumn.description || ''}
-Column Lexicon Anchors: ${Array.isArray(activeColumn.lexiconAnchors) ? activeColumn.lexiconAnchors.join(', ') : ''}
-` : ''}
-
-Use Google Search to find current, recent developments, trends, or news relevant to ${activeColumn ? `"${activeColumn.name}" (${activeColumn.description || activeColumn.subtitle || ''})` : brand.name}.
-Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifically for ${activeColumn ? `the "${activeColumn.name}" column` : 'this brand'}. Return valid JSON with shape: { "topics": ["...", "...", "..."] }.
-`;
-
         const userQuery = [topic, angle, source_signal].find(
           (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
         )?.trim();
+        const selectedResearchQuery =
+          !userQuery &&
+          Array.isArray(activeColumn?.researchQueries) &&
+          activeColumn.researchQueries.length > 0
+            ? activeColumn.researchQueries[Math.floor(Math.random() * activeColumn.researchQueries.length)]
+            : undefined;
         const queryTerm =
           userQuery ||
+          selectedResearchQuery ||
           (activeColumn ? `${activeColumn.name} ${activeColumn.subtitle || ''}`.trim() : '') ||
           'leadership business culture trends';
         const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`;
         let rssError: string | undefined;
+        const rssHeadlines: string[] = [];
         try {
           const rssRes = await fetch(rssUrl, {
             headers: {
@@ -1503,7 +1494,6 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
           });
           if (!rssRes.ok) throw new Error(`RSS HTTP ${rssRes.status}`);
           const rssXml = await rssRes.text();
-          const liveTopics: string[] = [];
           for (const item of rssXml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
             const titleMatch = item[1].match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i);
             if (!titleMatch) continue;
@@ -1518,19 +1508,52 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
               })[entity]!)
               .trim()
               .replace(/\s+-\s+[^-]+$/, '');
-            if (headline) liveTopics.push(`What ${headline} means for ${activeColumn?.name || brand.name}`);
-            if (liveTopics.length === 3) break;
-          }
-          if (liveTopics.length > 0) {
-            return json({
-              topics: liveTopics.slice(0, 3),
-              source: 'google-news-rss',
-            });
+            if (headline) rssHeadlines.push(headline);
+            if (rssHeadlines.length === 6) break;
           }
         } catch (err: any) {
           rssError = err?.message || String(err);
           console.warn('Google News RSS fetch failed, continuing with Gemini/fallback:', err?.message);
         }
+
+        if (!aiClient && rssHeadlines.length > 0) {
+          return json({
+            topics: rssHeadlines.slice(0, 4),
+            source: 'google-news-rss',
+          });
+        }
+
+        const forbiddenWords = [
+          ...new Set([...UNIVERSAL_FORBIDDEN_WORDS, ...(brand.forbiddenWords || [])]),
+        ];
+        const prompt = `
+You are the Assignment Editor for ${brand.name}. Produce exactly 4 original, urgent, publication-grade magazine titles.
+Brand archetype: ${brand.archetype}
+Brand voice and rhetorical posture: ${brand.posture}
+Brand constraints: ${brand.negativeConstraints}
+Mandatory brand lexicon: ${Array.isArray(brand.lexicon) ? brand.lexicon.join(', ') : ''}
+Forbidden Words (NEVER use in titles): ${forbiddenWords.join(', ')}
+Target Audience: ${audience || brand.audiences?.[0]}
+${activeColumn ? `Match this magazine column precisely:
+Column name: ${activeColumn.name}
+Columnist: ${activeColumn.author || ''}
+Subtitle: ${activeColumn.subtitle || ''}
+Description: ${activeColumn.description || ''}
+Lexicon anchors: ${Array.isArray(activeColumn.lexiconAnchors) ? activeColumn.lexiconAnchors.join(', ') : ''}
+` : ''}
+
+Use each distinct editorial lens exactly once, in this order:
+1. Field Dispatch / Profile
+2. Contrarian Take
+3. Deep Craft / Mechanics or Economics
+4. Stakes / Legacy
+${rssHeadlines.length > 0 ? `Editorial friction / live context:
+${rssHeadlines.map((headline) => `- ${headline}`).join('\n')}
+Treat these headlines as context for fresh angles. Do NOT summarize them, parrot them verbatim, or use constructions like "What [headline] means for...".
+` : ''}
+Use Google Search to find current developments relevant to ${activeColumn ? `"${activeColumn.name}"` : brand.name}. Titles must be original, publication-grade, and aligned with the column and brand voice.
+Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...", "...", "...", "..."] }.
+`;
 
         if (aiClient) {
           try {
@@ -1550,7 +1573,7 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
               .trim();
             const parsed = JSON.parse(rawText || '{}');
             if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
-              return json({ topics: parsed.topics.slice(0, 3), source: 'gemini-active' });
+              return json({ topics: parsed.topics.slice(0, 4), source: 'gemini-active' });
             }
           } catch (err: any) {
             console.warn('Topic suggestion Gemini call failed, using fallback:', err?.message);
@@ -1561,13 +1584,19 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
           const colAnchor =
             (Array.isArray(activeColumn.lexiconAnchors) && activeColumn.lexiconAnchors[0]) ||
             activeColumn.name;
+          const shuffledTopics = [...(activeColumn.archetypeTopics || [])];
+          for (let i = shuffledTopics.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffledTopics[i], shuffledTopics[j]] = [shuffledTopics[j], shuffledTopics[i]];
+          }
           const colTopics =
-            Array.isArray(activeColumn.archetypeTopics) && activeColumn.archetypeTopics.length > 0
-              ? activeColumn.archetypeTopics.slice(0, 3)
+            shuffledTopics.length > 0
+              ? shuffledTopics.slice(0, 4)
               : [
                   `Why conventional thinking inside ${activeColumn.name} breaks under real-world pressure (${colAnchor})`,
                   `The overlooked shift redefining ${activeColumn.name} for ${audience || 'readers'} right now`,
                   `What separates lasting craft in ${activeColumn.name} from short-lived noise`,
+                  `The evidence readers should examine before accepting conventional claims about ${activeColumn.name}`,
                 ];
           return json({
             topics: colTopics,
@@ -1582,6 +1611,7 @@ Generate 3 urgent, contrarian, and high-impact editorial angles/topics specifica
             `Why conventional ${brand.name} assumptions break under real-world pressure (${anchor})`,
             `The hidden cost of delaying structural fixes in ${audience || 'executive operations'}`,
             `What separates durable ${brand.name} execution from short-lived noise`,
+            `The overlooked evidence that should reshape how ${brand.name} approaches its next decision`,
           ],
           source: 'studio-autonomous-engine',
           debugError: rssError || undefined,
