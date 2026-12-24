@@ -49,7 +49,7 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
   {
     id: 'political_discord',
     name: 'Political Discord',
-    author: 'Editorial Desk',
+    author: 'Brandon Prescott',
     subtitle: 'Macroeconomic Friction & Sovereign Policy',
     description: 'Cold diagnostic audits of statutory interventionism, sovereign balance sheet shifts, and industrial regulatory conflict.',
     recommendedChannels: ALL_BOS_CHANNELS,
@@ -70,15 +70,15 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
       'Capital flight',
       'Institutional Framework',
       'Sacramento California Capitol fights',
-      'Washington D C Captiol fights',
-      'Government Bureacracy',
+      'Washington D.C. Capitol fights',
+      'Government Bureaucracy',
       'Liquidity constriction'
     ]
   },
   {
     id: 'wealth_protocol',
     name: 'The Wealth Protocol',
-    author: 'Editorial Desk',
+    author: 'Craig Wright',
     subtitle: 'Capital Defense & Generational Longevity',
     description: 'Private wealth sovereignty, multi-jurisdictional asset protection, and physical bullion custody.',
     recommendedChannels: ALL_BOS_CHANNELS,
@@ -183,41 +183,42 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     name: 'The Digital Arena',
     author: 'Tammy Gale',
     subtitle: 'Video Game showmanship & Entertainment Vertigo',
-    description: 'Raising musical starts, The lastest in Video game releases, and The comic books that raise a generation.',
+    description: 'Raising musical stars, The latest in Video game releases, and The comic books that raise a generation.',
     recommendedChannels: ALL_BOS_CHANNELS,
     researchQueries: [
       'Social media recommendation algorithms information warfare 2027',
-      'Most anticipated video games to be releashed in 2027'
+      'Most anticipated video games to be released in 2027'
     ],
     archetypeTopics: [
-      'Whoes gatekeeping the movie industry: How these recommendation could get you through the door',
+      'Who is gatekeeping the movie industry: How these recommendation could get you through the door',
       'Who are the architecture: Of your favorite video game',
       'Franchise IP worldbuilding: Turning game universes into lasting entertainment systems',
       'Collector value and comic-market cycles: Which issues reward patient curation'
     ],
     lexiconAnchors: [
       'Entertainment industry gatekeeping',
-      'New and old vidoe games to play',
+      'New and old video games to play',
       'These comic books are worth collecting',
       'The 16th annual New York Game Awards'
     ]
   },
   {
     id: 'run_out_boyz',
-    name: 'Run out Boyz',
+    name: 'Run Out Boyz',
     author: 'Editorial Desk',
-    subtitle: 'Classic Sociopaths & Cold Case Crimes',
-    description: "Historical cold case studies, structure of Locard's Exchange Principle, and institutional longevity.",
+    subtitle: 'True Crime, Forensics & Criminal Psychology',
+    description: "In-depth coverage of real crime, criminal psychology, active and historical investigations, forensic science (including Locard's Exchange Principle), and institutional accountability.",
     recommendedChannels: ALL_BOS_CHANNELS,
     researchQueries: [
-      'Angels of Death in our local hospitals',
-      'Crisis in circumstantial evidence how it has been undermined in the past 100 years'
+      'True crime investigations criminal psychology forensic breakthroughs',
+      'Angels of Death in hospitals medical serial crime cases',
+      'Circumstantial evidence forensic science wrongful convictions'
     ],
     archetypeTopics: [
-      'Statute of Limitations and how it effects cold cases',
-      'What investigators must do when a death mimics foul play',
-      'Trace evidence reinvestigation: Re-examining Locard-style transfers with modern tools',
-      'Institutional memory in unsolved cases: Why archives and witness drift break investigations'
+      'Statute of Limitations and how it affects cold cases',
+      'Real crime investigations: How evidence, motive, and opportunity shape a case',
+      'Trace evidence and Locard\'s Exchange Principle: What forensic science can establish',
+      'Behavioral profiling: Distinguishing investigative patterns from assumptions'
     ],
     lexiconAnchors: [
       'Cold Cases',
@@ -228,14 +229,14 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
   },
   {
     id: 'legendary_rule',
-    name: 'legendary rule',
+    name: 'Legendary Rule',
     author: 'Editorial Desk',
     subtitle: 'Motorsport Engineering & Counter-Culture Speed',
     description: 'Underground tuning philosophy, high-compression builds, and subculture mechanics.',
     recommendedChannels: ALL_BOS_CHANNELS,
     researchQueries: [
       'Underground motorsport automotive culture custom build news',
-      'Top 25 Skateboarding competion organization around the world news',
+      'Top 25 Skateboarding competition organization around the world news',
       'Get your board ready because these are the hottest surf spots for 2027',
       'Counter culture Action sports and why we love it'
     ],
@@ -279,7 +280,7 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
   {
     id: 'southern_grit',
     name: 'Southern Grit',
-    author: 'Editorial Desk',
+    author: 'Jimi Hollier',
     subtitle: 'Heirloom Craftsmanship & Regional Sovereignty',
     description: 'Traditional timber framing, ironwork joinery, and agrarian land autonomy.',
     recommendedChannels: ALL_BOS_CHANNELS,
@@ -287,13 +288,21 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
       'Heritage artisan ironwork timber framing Southern craftsmanship',
       'Custom metal fabrication industrial machining technology trends',
       'Damascus pattern-welded steel metallurgy thermal treatments',
-      'Regional land sovereignty rural agricultural resilience updates'
+      'Regional land sovereignty rural agricultural resilience updates',
+      'independent Southern makers heritage trades craftsmanship',
+      'rural entrepreneurship small town business resilience South',
+      'Southern foodways smokehouse heirloom grain preservation',
+      'off-grid land stewardship water rights soil remediation'
     ],
     archetypeTopics: [
       'Mortise and tenon timber framing: Enduring structural integrity without synthetic hardware',
       'Regional land autonomy: Water rights and soil remediation in the Deep South',
       'Pattern-welded steel in the forge: Thermal control and honest hand-finishing',
-      'Heirloom tool stewardship: Sharpening, re-handling, and preserving working craft'
+      'Heirloom tool stewardship: Sharpening, re-handling, and preserving working craft',
+      'The fix-it economy: Why independent mechanics and bladesmiths outlast disposable manufacturing',
+      'Smokehouse and stone-ground: Preserving Southern foodways that predate industrial supermarkets',
+      'Handshake deals and zero margin: How rural business owners rebuild after economic hits',
+      'Oral histories on the porch: Capturing disappearing trades before the last elders are gone'
     ],
     lexiconAnchors: [
       'Mortise and tenon',
