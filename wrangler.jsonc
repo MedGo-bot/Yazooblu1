@@ -3,6 +3,7 @@
   "name": "yazooblu1",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-18",
+  "send_metrics": false,
   "compatibility_flags": [
     "nodejs_compat"
   ],
