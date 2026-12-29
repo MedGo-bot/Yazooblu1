@@ -990,7 +990,9 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                 {aiSuggestionSource && (
                   <span
                     className={`text-[11px] font-mono px-2 py-0.5 rounded-full border ${
-                      aiSuggestionSource === 'google-news-rss' || aiSuggestionSource === 'gemini-active'
+                      aiSuggestionSource === 'google-news-rss' ||
+                      aiSuggestionSource === 'gemini-active' ||
+                      aiSuggestionSource === 'groq-active'
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                         : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
                     }`}
@@ -999,9 +1001,11 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                       ? 'Live Web (Google News)'
                       : aiSuggestionSource === 'gemini-active'
                         ? 'Live Web (Gemini)'
-                        : aiSuggestionSource === 'column-desk-fallback'
-                          ? 'Column Fallback'
-                          : 'Brand Fallback'}
+                        : aiSuggestionSource === 'groq-active'
+                          ? 'Live Web (Groq)'
+                          : aiSuggestionSource === 'column-desk-fallback'
+                            ? 'Column Fallback'
+                            : 'Brand Fallback'}
                   </span>
                 )}
                 <button
