@@ -16,6 +16,7 @@ export interface Env {
   ASSETS: Fetcher;
   WORKERS_AI?: any;
   GEMINI_API_KEY?: string;
+  GROQ?: string;
   ELEVENLABS_API_KEY?: string;
   PIXABAY_API_KEY?: string;
 }
@@ -1485,6 +1486,7 @@ Generate a complete production package conforming strictly to this JSON schema:
         const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`;
         let rssError: string | undefined;
         let geminiError: string | undefined;
+        let groqError: string | undefined;
         const rssHeadlines: string[] = [];
         try {
           const rssRes = await fetch(rssUrl, {
@@ -1602,6 +1604,36 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
           }
         }
 
+        if (env.GROQ) {
+          try {
+            const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${env.GROQ}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                model: 'llama-3.3-70b-versatile',
+                temperature: 0.85,
+                response_format: { type: 'json_object' },
+                messages: [
+                  { role: 'system', content: SYSTEM_RULES },
+                  { role: 'user', content: prompt },
+                ],
+              }),
+            });
+            if (!response.ok) throw new Error(`Groq HTTP ${response.status}`);
+            const data = await response.json() as any;
+            const parsed = JSON.parse(data.choices[0].message.content);
+            if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
+              return json({ topics: parsed.topics.slice(0, 4), source: 'groq-active' });
+            }
+            throw new Error('Groq response did not contain a topics array');
+          } catch (err: any) {
+            groqError = err?.message || String(err);
+          }
+        }
+
         if (activeColumn) {
           const colAnchor =
             (Array.isArray(activeColumn.lexiconAnchors) && activeColumn.lexiconAnchors[0]) ||
@@ -1625,6 +1657,7 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
             source: 'column-desk-fallback',
             debugError: rssError || undefined,
             geminiError: geminiError || undefined,
+            groqError: groqError || undefined,
           });
         }
 
