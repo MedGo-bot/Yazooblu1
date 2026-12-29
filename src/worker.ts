@@ -1606,14 +1606,14 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
 
         if (env.GROQ) {
           try {
-            const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
               method: 'POST',
               headers: {
                 Authorization: `Bearer ${env.GROQ}`,
                 'Content-Type': 'application/json',
               },
               body: JSON.stringify({
-                model: 'llama-3.3-70b-versatile',
+                model: 'openai/gpt-oss-20b',
                 temperature: 0.85,
                 response_format: { type: 'json_object' },
                 messages: [
@@ -1622,8 +1622,11 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
                 ],
               }),
             });
-            if (!response.ok) throw new Error(`Groq HTTP ${response.status}`);
-            const data = await response.json() as any;
+            if (!groqRes.ok) {
+              const errBody = await groqRes.text();
+              throw new Error(`Groq HTTP ${groqRes.status}: ${errBody.slice(0, 200)}`);
+            }
+            const data = await groqRes.json() as any;
             const parsed = JSON.parse(data.choices[0].message.content);
             if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
               return json({ topics: parsed.topics.slice(0, 4), source: 'groq-active' });
