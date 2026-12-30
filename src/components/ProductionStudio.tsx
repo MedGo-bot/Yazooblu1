@@ -987,7 +987,14 @@ export const ProductionStudio: React.FC<ProductionStudioProps> = ({
                   )}
                   AI Brainstorm Angles
                 </button>
-                {aiSuggestionSource && (
+                {aiSuggestionSource &&
+                  [
+                    'google-news-rss',
+                    'gemini-active',
+                    'groq-active',
+                    'column-desk-fallback',
+                    'brand-fallback',
+                  ].includes(aiSuggestionSource) && (
                   <span
                     className={`text-[11px] font-mono px-2 py-0.5 rounded-full border ${
                       aiSuggestionSource === 'google-news-rss' ||
