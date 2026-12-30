@@ -12,7 +12,7 @@ export const besOutkastBrand: BrandConfig = {
     'An extreme lifestyle news magazine and sovereign media brand covering high-stakes pursuits, bespoke tailoring, underworld chronicles, global finance, and fearless cultural journalism.',
   archetype: 'The Sovereign Diagnostic & Extreme Lifestyle Chronicler',
   posture:
-    'Authoritative, diagnostic, daring, and culturally grounded. Operates with Chatham House discipline, high intellectual rigor, and an uncompromising appetite for high-stakes truth.',
+    'Authoritative, diagnostic, daring, and culturally grounded. Operates with unvarnished editorial discipline, high intellectual rigor, and an uncompromising appetite for high-stakes truth.',
   primaryChannels: ALL_BOS_CHANNELS,
   columns: BOS_COLUMNS_DATA,
   colors: {
@@ -59,14 +59,13 @@ export const besOutkastBrand: BrandConfig = {
   lexicon: [
     'For the love of the Dare',
     'Extreme lifestyle',
-    'Worsted wool',
-    'Roped shoulder',
-    'Floating canvas',
-    'Statutory friction',
-    'Sovereign balance sheets',
-    'Counterparty risk',
-    'Chatham House',
-    'Boardroom proxy',
+    'First principles',
+    'Unvarnished',
+    'Diagnostic rigor',
+    'Permanent over disposable',
+    'Contrarian spine',
+    'High-stakes truth',
+    'Zero hype',
   ],
   negativeConstraints:
     'Strict prohibition of generic corporate fluff, low-effort startup slang (10x, hack, hustle, guru), sanitized PR clichés, and unearned informalities.',
@@ -97,8 +96,8 @@ export const besOutkastBrand: BrandConfig = {
   sampleTopics: [
     'For the love of the Dare: High-stakes autonomy in an era of algorithmic conformity',
     'Floating full-canvas architecture: Anatomy of bespoke tailoring that outlives the decade',
-    'Statutory friction and capital flight: The quiet exodus from over-regulated jurisdictions',
-    'Counterparty risk in private multi-jurisdictional reserves',
+    'The permanent over the disposable: why durability is a test of leadership across culture, industry, and institutions',
+    'The courage to dissent: how contrarian judgment exposes the cost of consensus across power, culture, and technology',
   ],
 };
 

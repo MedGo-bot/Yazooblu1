@@ -112,12 +112,12 @@ const BRAND_PERSONA_DEFAULTS: Record<
   bes_outkast: {
     archetype: 'Sartorial Connoisseur / Cultural Critic',
     posture: 'Textural, elevated, cinematic, and authoritative—framing bespoke tailoring as executive armor.',
-    lexicon: ['Worsted Wool', 'Roped Shoulder', 'Sharkskin Twill', 'Sartorial Armor', 'Tactile Precision'],
+    lexicon: ['For the love of the Dare', 'First Principles', 'Unvarnished', 'Diagnostic Rigor', 'Contrarian Spine', 'Tactile Precision'],
     negativeConstraints: 'Never use fast-fashion or street gossip slang ("drip", "outfit check", "steal the look").',
     audiences: ['C-Suite Executives & Founders', 'Bespoke Tailoring Patrons', 'Cultural & Power Analysts'],
     sampleTopics: [
       'Why bespoke tailoring operates as psychological armor in high-stakes negotiations',
-      'Fabric architecture: evaluating worsted wool weight and roped shoulder construction',
+      'Editorial architecture: testing first principles and contrarian judgment against institutional consensus',
     ],
   },
   bhw_pr: {
