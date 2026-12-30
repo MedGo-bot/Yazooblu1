@@ -231,26 +231,27 @@ export const BOS_COLUMNS_DATA: ColumnDesk[] = [
     id: 'legendary_rule',
     name: 'Legendary Rule',
     author: 'Editorial Desk',
-    subtitle: 'Motorsport Engineering & Counter-Culture Speed',
-    description: 'Underground tuning philosophy, high-compression builds, and subculture mechanics.',
+    subtitle: 'Extreme Sports, Fast Cars & Counter-Culture Speed',
+    description: 'High-stakes action sports, underground motorsport, fast cars, and the athletes and builders who rewrite the rules.',
     recommendedChannels: ALL_BOS_CHANNELS,
     researchQueries: [
-      'Underground motorsport automotive culture custom build news',
-      'Top 25 Skateboarding competition organization around the world news',
-      'Get your board ready because these are the hottest surf spots for 2027',
-      'Counter culture Action sports and why we love it'
+      'Global skate, surf, and snow sports competitions, athlete progression, and action-sports culture',
+      'Motocross and action sports: rider skill, terrain, safety, and event coverage',
+      'Fast-car culture: performance builds, track testing, and independent automotive journalism',
+      'Underground motorsport: grassroots racing, tuning culture, and rule-bending innovation'
     ],
     archetypeTopics: [
-      'High-compression mechanical builds vs factory restriction',
-      'The outlaw garage ethos: Custom fabrication without homologation',
-      'Dyno tuning under load: Extracting repeatable power without sacrificing drivability',
-      'Underground competition craft: Skate, surf, and race builds shaped by counter-culture rules'
+      'Skate, surf, and snow: how line choice and terrain shape high-consequence performance',
+      'Action-sports progression: the athletes and crews pushing beyond the expected limits',
+      'Fast-car engineering: power-to-weight, grip, and driver control under real track conditions',
+      'Outlaw motorsport builds: where independent builders challenge factory and racing conventions'
     ],
     lexiconAnchors: [
-      'Chassis rigidity',
-      'High-compression',
-      'Homologation bypass',
-      'Forced induction'
+      'Full send',
+      'Line choice',
+      'Power-to-weight',
+      'Outlaw build',
+      'Consequence'
     ]
   },
   {
