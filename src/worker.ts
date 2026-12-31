@@ -643,6 +643,7 @@ async function ensureMediaColumns(sql: postgres.Sql) {
   try {
     await sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS photo_url TEXT`;
     await sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS video_url TEXT`;
+    await sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ`;
     schemaEnsured = true;
   } catch (e) {
     console.warn('Media column check skipped:', e);
@@ -754,7 +755,8 @@ async function insertDraft(
     INSERT INTO drafts (
       id, brand_key, brand_name, channel, audience, topic, magazine_column,
       hook_options, selected_hook, post_body, voiceover_script,
-      visual_headline, image_prompt, photo_url, video_url, hashtags, status, rejection_reason, created_at
+      visual_headline, image_prompt, photo_url, video_url, hashtags, status, rejection_reason, created_at,
+      scheduled_at
     ) VALUES (
       ${draft.id},
       ${draft.brand_key},
@@ -774,7 +776,8 @@ async function insertDraft(
       ${draft.hashtags || ''},
       ${draft.status || 'pending_review'},
       ${draft.rejection_reason || null},
-      ${draft.created_at || new Date().toISOString()}
+      ${draft.created_at || new Date().toISOString()},
+      ${draft.scheduled_at || null}
     )
     ON CONFLICT (id) DO NOTHING
   `;

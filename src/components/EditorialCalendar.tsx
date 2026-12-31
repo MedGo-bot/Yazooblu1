@@ -5,6 +5,7 @@ import {
   Channel,
   BRANDS,
   CHANNEL_SPECS,
+  normalizePackage,
 } from '../types';
 import { BrandLogo } from './BrandLogo';
 import {
@@ -48,6 +49,13 @@ interface CalendarSlot {
   hasVideo?: boolean;
 }
 
+const getApiErrorMessage = async (response: Response, fallback: string) => {
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === 'string'
+    ? `${fallback}: ${body.error}`
+    : `${fallback} (HTTP ${response.status}).`;
+};
+
 export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
   drafts,
   onSelectDraftForEdit,
@@ -58,17 +66,36 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
   const [weekOffset, setWeekOffset] = useState<number>(0);
   const [selectedSlot, setSelectedSlot] = useState<CalendarSlot | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
+  const [createSlotError, setCreateSlotError] = useState<string | null>(null);
+  const [isCreatingSlot, setIsCreatingSlot] = useState(false);
+  const [slotActionError, setSlotActionError] = useState<string | null>(null);
+  const [isMarkingDispatched, setIsMarkingDispatched] = useState(false);
 
   // New slot form state
   const [newBrandKey, setNewBrandKey] = useState<BrandKey>('bes_outkast');
   const [newChannel, setNewChannel] = useState<Channel>('LinkedIn');
   const [newTopic, setNewTopic] = useState<string>('Bespoke Tailoring & Structural Precision');
+  const [newHook, setNewHook] = useState<string>('');
   const [newDay, setNewDay] = useState<number>(1); // Tuesday
   const [newTime, setNewTime] = useState<string>('10:00');
   const [newColumn, setNewColumn] = useState<string>('The Roped Shoulder');
 
   // Days of week
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const getScheduleDetails = (scheduledAt: string | undefined, fallbackDay: number) => {
+    if (!scheduledAt) return { dayOfWeek: fallbackDay, timeStr: '11:00 EST' };
+
+    const scheduledDate = new Date(scheduledAt);
+    if (Number.isNaN(scheduledDate.getTime())) {
+      return { dayOfWeek: fallbackDay, timeStr: '11:00 EST' };
+    }
+
+    const estDate = new Date(scheduledDate.getTime() - 5 * 60 * 60 * 1000);
+    return {
+      dayOfWeek: (estDate.getUTCDay() + 6) % 7,
+      timeStr: `${String(estDate.getUTCHours()).padStart(2, '0')}:${String(estDate.getUTCMinutes()).padStart(2, '0')} EST`,
+    };
+  };
 
   // Calculate current week dates
   const today = new Date();
@@ -87,110 +114,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
     };
   });
 
-  // Generate initial schedule slots derived from drafts and pre-calibrated slots
-  const [slots, setSlots] = useState<CalendarSlot[]>([
-    {
-      id: 'slot-1',
-      brandKey: 'bes_outkast',
-      channel: 'Instagram',
-      topic: 'The Roped Shoulder: Tailoring as Armor',
-      hook: 'A natural shoulder yields to gravity. A roped shoulder commands posture.',
-      magazineColumn: 'The Roped Shoulder',
-      dayOfWeek: 0, // Mon
-      timeStr: '10:00 EST',
-      status: 'scheduled',
-      hasPhoto: true,
-      hasVideo: true,
-    },
-    {
-      id: 'slot-2',
-      brandKey: 'bhw_pr',
-      channel: 'LinkedIn',
-      topic: 'Executive Crisis Perimeter & Strategic Silence',
-      hook: 'When an institutional boundary is breached, premature statements surrender control.',
-      dayOfWeek: 1, // Tue
-      timeStr: '08:30 EST',
-      status: 'scheduled',
-      hasPhoto: true,
-    },
-    {
-      id: 'slot-3',
-      brandKey: 'bes_outkast',
-      channel: 'Pinterest',
-      topic: 'Sharkskin Twill: The Micro-Weave Guide',
-      hook: 'Two contrasting worsted yarns woven into subtle dimensional armor.',
-      magazineColumn: 'Sharkskin Twill',
-      dayOfWeek: 1, // Tue
-      timeStr: '14:00 EST',
-      status: 'scheduled',
-      hasPhoto: true,
-    },
-    {
-      id: 'slot-4',
-      brandKey: 'nuecofab',
-      channel: 'X',
-      topic: 'Duty Cycle & Heavy Machinery Battery Architecture',
-      hook: 'Industrial payloads do not forgive speculative greenwashing.',
-      dayOfWeek: 2, // Wed
-      timeStr: '09:15 EST',
-      status: 'scheduled',
-      hasVideo: true,
-    },
-    {
-      id: 'slot-5',
-      brandKey: 'bes_outkast',
-      channel: 'Substack',
-      topic: 'The Savile Row Ledger: Price of Provenance',
-      hook: 'Why authentic hand-stitched canvassing survives fast-fashion obsolescence.',
-      magazineColumn: 'The Savile Row Ledger',
-      dayOfWeek: 3, // Thu
-      timeStr: '11:00 EST',
-      status: 'scheduled',
-      hasPhoto: true,
-    },
-    {
-      id: 'slot-6',
-      brandKey: 'fyrrion',
-      channel: 'Bluesky',
-      topic: 'LOLBAS Command-Line Threat Hunting',
-      hook: 'Attackers don’t bring new malware. They use your legitimate administrative tools.',
-      dayOfWeek: 3, // Thu
-      timeStr: '15:30 EST',
-      status: 'scheduled',
-    },
-    {
-      id: 'slot-7',
-      brandKey: 'creatives',
-      channel: 'Threads',
-      topic: 'Spatial Typography & Architectural Layout',
-      hook: 'Negative space is not empty. It is structural tension.',
-      dayOfWeek: 4, // Fri
-      timeStr: '13:00 EST',
-      status: 'scheduled',
-      hasPhoto: true,
-    },
-    {
-      id: 'slot-8',
-      brandKey: 'hilton_head',
-      channel: 'LinkedIn',
-      topic: 'Fiduciary Boardroom Horizon & Stewardship',
-      hook: 'Boards that govern for quarterly accolades sacrifice generational durability.',
-      dayOfWeek: 4, // Fri
-      timeStr: '16:00 EST',
-      status: 'scheduled',
-    },
-    {
-      id: 'slot-9',
-      brandKey: 'porch_md',
-      channel: 'Instagram',
-      topic: 'Premises Toxicity & Attic Air-Pathway Forensics',
-      hook: 'What enters your attic air-pathway determines your indoor toxic burden.',
-      dayOfWeek: 5, // Sat
-      timeStr: '11:30 EST',
-      status: 'scheduled',
-      hasPhoto: true,
-    },
-  ]);
+  const [slots, setSlots] = useState<CalendarSlot[]>([]);
 
   // Merge any approved drafts from App props into the calendar
   const allSlots = [...slots];
@@ -198,6 +122,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
     .filter((d) => d.status === 'scheduled' || d.status === 'approved')
     .forEach((d, idx) => {
       if (!allSlots.some((s) => s.id === d.id)) {
+        const schedule = getScheduleDetails(d.scheduled_at, (idx + 1) % 7);
         allSlots.push({
           id: d.id,
           brandKey: d.brand_key,
@@ -205,8 +130,8 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
           topic: d.topic,
           hook: d.selected_hook || d.hook_options[0],
           magazineColumn: d.magazine_column,
-          dayOfWeek: (idx + 1) % 7,
-          timeStr: d.scheduled_at || '11:00 EST',
+          dayOfWeek: schedule.dayOfWeek,
+          timeStr: schedule.timeStr,
           status: d.status === 'scheduled' ? 'scheduled' : 'approved',
           hasPhoto: Boolean(d.photo_url || d.image_card_data),
           hasVideo: Boolean(d.video_url),
@@ -221,29 +146,126 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
     return true;
   });
 
-  const handleCreateSlot = (e: React.FormEvent) => {
+  const handleCreateSlot = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newEntry: CalendarSlot = {
-      id: `slot-${Date.now()}`,
-      brandKey: newBrandKey,
-      channel: newChannel,
-      topic: newTopic,
-      magazineColumn: newBrandKey === 'bes_outkast' ? newColumn : undefined,
-      dayOfWeek: newDay,
-      timeStr: `${newTime} EST`,
-      status: 'scheduled',
-      hasPhoto: true,
-    };
-    setSlots((prev) => [...prev, newEntry]);
-    setIsAddModalOpen(false);
+    setCreateSlotError(null);
+
+    const scheduledDay = new Date(mondayDate);
+    scheduledDay.setDate(scheduledDay.getDate() + newDay);
+    const dateValue = [
+      scheduledDay.getFullYear(),
+      String(scheduledDay.getMonth() + 1).padStart(2, '0'),
+      String(scheduledDay.getDate()).padStart(2, '0'),
+    ].join('-');
+    const scheduledAt = new Date(`${dateValue}T${newTime}:00-05:00`);
+    const hook = newHook.trim();
+    const topic = newTopic.trim();
+
+    if (!topic || !hook || Number.isNaN(scheduledAt.getTime())) {
+      setCreateSlotError('Enter a topic and hook, and choose a valid schedule time.');
+      return;
+    }
+
+    setIsCreatingSlot(true);
+    try {
+      const response = await fetch('/api/drafts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand_key: newBrandKey,
+          brand_name: BRANDS[newBrandKey].name,
+          channel: newChannel,
+          audience: BRANDS[newBrandKey].audiences?.[0] || '',
+          topic,
+          magazine_column: newBrandKey === 'bes_outkast' ? newColumn : undefined,
+          hook_options: [hook],
+          selected_hook: hook,
+          post_body: '',
+          voiceover_script: '',
+          visual_headline: topic.split(/\s+/).slice(0, 6).join(' '),
+          image_prompt: '',
+          hashtags: '',
+          status: 'scheduled',
+          scheduled_at: scheduledAt.toISOString(),
+        }),
+      });
+
+      if (!response.ok) {
+        setCreateSlotError(await getApiErrorMessage(response, 'Unable to schedule dispatch'));
+        return;
+      }
+
+      const savedData: unknown = await response.json();
+      if (
+        !savedData ||
+        typeof savedData !== 'object' ||
+        !('id' in savedData) ||
+        typeof savedData.id !== 'string' ||
+        !('scheduled_at' in savedData) ||
+        typeof savedData.scheduled_at !== 'string'
+      ) {
+        throw new Error('The server returned an invalid scheduled draft.');
+      }
+
+      const savedDraft = normalizePackage(savedData);
+      if (savedDraft.status !== 'scheduled') {
+        throw new Error('The server did not save the dispatch with scheduled status.');
+      }
+
+      const schedule = getScheduleDetails(savedDraft.scheduled_at, newDay);
+      const savedSlot: CalendarSlot = {
+        id: savedDraft.id,
+        brandKey: savedDraft.brand_key,
+        channel: savedDraft.channel,
+        topic: savedDraft.topic,
+        hook: savedDraft.selected_hook || savedDraft.hook_options[0],
+        magazineColumn: savedDraft.magazine_column,
+        dayOfWeek: schedule.dayOfWeek,
+        timeStr: schedule.timeStr,
+        status: 'scheduled',
+        hasPhoto: Boolean(savedDraft.photo_url || savedDraft.image_card_data),
+        hasVideo: Boolean(savedDraft.video_url),
+      };
+      setSlots((prev) => [...prev.filter((slot) => slot.id !== savedSlot.id), savedSlot]);
+      setIsAddModalOpen(false);
+    } catch (error) {
+      setCreateSlotError(
+        error instanceof Error ? error.message : 'Unable to schedule dispatch.'
+      );
+    } finally {
+      setIsCreatingSlot(false);
+    }
   };
 
-  const handleMarkPublished = (id: string) => {
-    setSlots((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, status: 'published' } : s))
-    );
-    if (selectedSlot && selectedSlot.id === id) {
-      setSelectedSlot((prev) => (prev ? { ...prev, status: 'published' } : null));
+  const handleMarkPublished = async (slot: CalendarSlot) => {
+    setSlotActionError(null);
+    setIsMarkingDispatched(true);
+    try {
+      const response = await fetch(`/api/drafts/${encodeURIComponent(slot.id)}/status`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'published' }),
+      });
+      if (!response.ok) {
+        setSlotActionError(await getApiErrorMessage(response, 'Unable to mark dispatch published'));
+        return;
+      }
+
+      const publishedSlot: CalendarSlot = { ...slot, status: 'published' };
+      setSlots((prev) =>
+        prev.some((item) => item.id === slot.id)
+          ? prev.map((item) => (item.id === slot.id ? publishedSlot : item))
+          : [...prev, publishedSlot]
+      );
+      setSelectedSlot(publishedSlot);
+    } catch (error) {
+      setSlotActionError(
+        error instanceof Error ? error.message : 'Unable to mark dispatch published.'
+      );
+    } finally {
+      setIsMarkingDispatched(false);
     }
   };
 
@@ -302,7 +324,10 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsAddModalOpen(true)}
+              onClick={() => {
+                setCreateSlotError(null);
+                setIsAddModalOpen(true);
+              }}
               className="py-2 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow-md"
             >
               <Plus className="w-4 h-4" />
@@ -484,6 +509,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
                       type="button"
                       onClick={() => {
                         setNewDay(dayIdx);
+                        setCreateSlotError(null);
                         setIsAddModalOpen(true);
                       }}
                       className="text-[10px] text-amber-400/70 hover:text-amber-400 hover:underline cursor-pointer"
@@ -497,7 +523,10 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
                     return (
                       <div
                         key={slot.id}
-                        onClick={() => setSelectedSlot(slot)}
+                        onClick={() => {
+                          setSlotActionError(null);
+                          setSelectedSlot(slot);
+                        }}
                         className={`p-2.5 rounded-lg border transition-all cursor-pointer space-y-2 group relative ${
                           slot.status === 'published'
                             ? 'bg-neutral-900/40 border-neutral-800 opacity-70'
@@ -632,6 +661,11 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
             </div>
 
             {/* Actions */}
+            {slotActionError && (
+              <p role="alert" className="text-xs text-red-400">
+                {slotActionError}
+              </p>
+            )}
             <div className="flex items-center justify-between pt-3 border-t border-neutral-800">
               <button
                 type="button"
@@ -659,11 +693,12 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
                 {selectedSlot.status !== 'published' && (
                   <button
                     type="button"
-                    onClick={() => handleMarkPublished(selectedSlot.id)}
+                    onClick={() => handleMarkPublished(selectedSlot)}
+                    disabled={isMarkingDispatched}
                     className="py-1.5 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-md"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    Mark Dispatched
+                    {isMarkingDispatched ? 'Saving...' : 'Mark Dispatched'}
                   </button>
                 )}
                 <button
@@ -788,8 +823,25 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
                   className="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2 text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
+
+              <div>
+                <label className="text-neutral-400 block mb-1">Dispatch Hook:</label>
+                <input
+                  type="text"
+                  value={newHook}
+                  onChange={(e) => setNewHook(e.target.value)}
+                  placeholder="Enter the opening hook..."
+                  required
+                  className="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2 text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
             </div>
 
+            {createSlotError && (
+              <p role="alert" className="text-xs text-red-400">
+                {createSlotError}
+              </p>
+            )}
             <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
               <button
                 type="button"
@@ -800,9 +852,10 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
               </button>
               <button
                 type="submit"
+                disabled={isCreatingSlot}
                 className="py-1.5 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs cursor-pointer shadow-md"
               >
-                Add to Calendar
+                {isCreatingSlot ? 'Saving...' : 'Add to Calendar'}
               </button>
             </div>
           </form>
