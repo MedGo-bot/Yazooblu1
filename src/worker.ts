@@ -943,9 +943,12 @@ export default {
       const statusMatch = pathname.match(/^\/api\/drafts\/([^/]+)\/status$/);
       if (statusMatch && method === 'PATCH') {
         const id = decodeURIComponent(statusMatch[1]);
-        const { status, rejection_reason } = (await request.json()) as any;
-        const updated =
-          rejection_reason !== undefined
+        const { status, rejection_reason, scheduled_at } = (await request.json()) as any;
+        const updated = scheduled_at !== undefined
+          ? rejection_reason !== undefined
+            ? await sql`UPDATE drafts SET status = ${status}, rejection_reason = ${rejection_reason}, scheduled_at = ${scheduled_at} WHERE id = ${id} RETURNING *`
+            : await sql`UPDATE drafts SET status = ${status}, scheduled_at = ${scheduled_at} WHERE id = ${id} RETURNING *`
+          : rejection_reason !== undefined
             ? await sql`UPDATE drafts SET status = ${status}, rejection_reason = ${rejection_reason} WHERE id = ${id} RETURNING *`
             : await sql`UPDATE drafts SET status = ${status} WHERE id = ${id} RETURNING *`;
         if (updated.length === 0) return json({ error: 'Draft not found' }, 404);

@@ -43,6 +43,7 @@ interface CalendarSlot {
   hook?: string;
   magazineColumn?: string;
   dayOfWeek: number; // 0 = Mon, 6 = Sun
+  dateKey?: string;
   timeStr: string;
   status: 'scheduled' | 'published' | 'approved' | 'draft';
   hasPhoto?: boolean;
@@ -83,17 +84,18 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
   // Days of week
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const getScheduleDetails = (scheduledAt: string | undefined, fallbackDay: number) => {
-    if (!scheduledAt) return { dayOfWeek: fallbackDay, timeStr: '11:00 EST' };
+    if (!scheduledAt) return { dayOfWeek: fallbackDay, timeStr: '11:00 EST', dateKey: undefined };
 
     const scheduledDate = new Date(scheduledAt);
     if (Number.isNaN(scheduledDate.getTime())) {
-      return { dayOfWeek: fallbackDay, timeStr: '11:00 EST' };
+      return { dayOfWeek: fallbackDay, timeStr: '11:00 EST', dateKey: undefined };
     }
 
     const estDate = new Date(scheduledDate.getTime() - 5 * 60 * 60 * 1000);
     return {
       dayOfWeek: (estDate.getUTCDay() + 6) % 7,
       timeStr: `${String(estDate.getUTCHours()).padStart(2, '0')}:${String(estDate.getUTCMinutes()).padStart(2, '0')} EST`,
+      dateKey: `${scheduledDate.getFullYear()}-${String(scheduledDate.getMonth() + 1).padStart(2, '0')}-${String(scheduledDate.getDate()).padStart(2, '0')}`,
     };
   };
 
@@ -110,6 +112,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
       dayName,
       dateNum: d.getDate(),
       monthName: d.toLocaleString('default', { month: 'short' }),
+      dateKey: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
       isToday: d.toDateString() === today.toDateString(),
     };
   });
@@ -131,6 +134,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
           hook: d.selected_hook || d.hook_options[0],
           magazineColumn: d.magazine_column,
           dayOfWeek: schedule.dayOfWeek,
+          dateKey: schedule.dateKey,
           timeStr: schedule.timeStr,
           status: d.status === 'scheduled' ? 'scheduled' : 'approved',
           hasPhoto: Boolean(d.photo_url || d.image_card_data),
@@ -222,6 +226,7 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
         hook: savedDraft.selected_hook || savedDraft.hook_options[0],
         magazineColumn: savedDraft.magazine_column,
         dayOfWeek: schedule.dayOfWeek,
+        dateKey: schedule.dateKey,
         timeStr: schedule.timeStr,
         status: 'scheduled',
         hasPhoto: Boolean(savedDraft.photo_url || savedDraft.image_card_data),
@@ -463,7 +468,11 @@ export const EditorialCalendar: React.FC<EditorialCalendarProps> = ({
       {/* 7-Day Editorial Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
         {weekDates.map((dayInfo, dayIdx) => {
-          const daySlots = filteredSlots.filter((s) => s.dayOfWeek === dayIdx);
+          const daySlots = filteredSlots.filter((s) =>
+            s.status === 'scheduled'
+              ? s.dateKey === dayInfo.dateKey
+              : s.dayOfWeek === dayIdx
+          );
           return (
             <div
               key={dayIdx}

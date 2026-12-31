@@ -54,6 +54,8 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
   const [fetchingPhotoId, setFetchingPhotoId] = useState<string | null>(null);
   const [fetchingVideoId, setFetchingVideoId] = useState<string | null>(null);
   const [themeVideoError, setThemeVideoError] = useState<{ draftId: string; message: string } | null>(null);
+  const [schedulingDraftId, setSchedulingDraftId] = useState<string | null>(null);
+  const [scheduledAtInput, setScheduledAtInput] = useState('');
 
   const approvedDrafts = drafts.filter((d) => d.status === 'approved');
 
@@ -520,14 +522,52 @@ export const ApprovedArchive: React.FC<ApprovedArchiveProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => onUpdateStatus(draft.id, 'scheduled', {
-                        scheduled_at: new Date(Date.now() + 86400000).toISOString(),
-                      })}
+                      onClick={() => {
+                        setSchedulingDraftId((current) => current === draft.id ? null : draft.id);
+                        setScheduledAtInput('');
+                      }}
                       className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5" />
                       Move to Schedule
                     </button>
+                    {schedulingDraftId === draft.id && (
+                      <div className="basis-full flex items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-900 p-3">
+                        <input
+                          type="datetime-local"
+                          required
+                          value={scheduledAtInput}
+                          onChange={(event) => setScheduledAtInput(event.target.value)}
+                          className="min-w-0 rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-xs text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={!scheduledAtInput || Number.isNaN(new Date(scheduledAtInput).getTime())}
+                          onClick={() => {
+                            const selectedDate = new Date(scheduledAtInput);
+                            if (!scheduledAtInput || Number.isNaN(selectedDate.getTime())) return;
+                            onUpdateStatus(draft.id, 'scheduled', {
+                              scheduled_at: selectedDate.toISOString(),
+                            });
+                            setSchedulingDraftId(null);
+                            setScheduledAtInput('');
+                          }}
+                          className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-neutral-950 disabled:opacity-50"
+                        >
+                          Confirm Schedule
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSchedulingDraftId(null);
+                            setScheduledAtInput('');
+                          }}
+                          className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDownloadAndMoveToVault(draft)}
