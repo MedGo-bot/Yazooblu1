@@ -667,13 +667,13 @@ function getAiClient(env: Env): GoogleGenAI | null {
 async function generateWithFallback(client: GoogleGenAI, options: { contents: any; config?: any }) {
   try {
     return await client.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       ...options,
     });
   } catch (primaryErr: any) {
-    console.warn(`Primary model error (${primaryErr?.message}). Failing over to gemini-2.5-flash-lite...`);
+    console.warn(`Primary model error (${primaryErr?.message}). Failing over to gemini-3.5-flash-lite...`);
     return await client.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
+      model: 'gemini-3.5-flash-lite',
       ...options,
     });
   }
@@ -1488,12 +1488,80 @@ Generate a complete production package conforming strictly to this JSON schema:
         let geminiError: string | undefined;
         let groqError: string | undefined;
         const rssHeadlines: string[] = [];
+        const forbiddenWords = [
+          ...new Set([...UNIVERSAL_FORBIDDEN_WORDS, ...(brand.forbiddenWords || [])]),
+        ];
+        const buildPrompt = () => `
+You are the Assignment Editor for ${brand.name}. Produce exactly 4 original, urgent, publication-grade magazine titles.
+Brand archetype: ${brand.archetype}
+Brand voice and rhetorical posture: ${brand.posture}
+Brand constraints: ${brand.negativeConstraints}
+Mandatory brand lexicon: ${Array.isArray(brand.lexicon) ? brand.lexicon.join(', ') : ''}
+Forbidden Words (NEVER use in titles): ${forbiddenWords.join(', ')}
+Target Audience: ${audience || brand.audiences?.[0]}
+${activeColumn ? `Match this magazine column precisely:
+Column name: ${activeColumn.name}
+Columnist: ${activeColumn.author || ''}
+Subtitle: ${activeColumn.subtitle || ''}
+Description: ${activeColumn.description || ''}
+Lexicon anchors: ${Array.isArray(activeColumn.lexiconAnchors) ? activeColumn.lexiconAnchors.join(', ') : ''}
+` : ''}
+
+Use each distinct editorial lens exactly once, in this order:
+1. Field Dispatch / Profile
+2. Contrarian Take
+3. Deep Craft / Mechanics or Economics
+4. Stakes / Legacy
+${rssHeadlines.length > 0 ? `Editorial friction / live context:
+${rssHeadlines.map((headline) => `- ${headline}`).join('\n')}
+Treat these headlines as context for fresh angles. Do NOT summarize them, parrot them verbatim, or use constructions like "What [headline] means for...".
+` : ''}
+Use Google Search to find current developments relevant to ${activeColumn ? `"${activeColumn.name}"` : brand.name}. Titles must be original, publication-grade, and aligned with the column and brand voice.
+Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...", "...", "...", "..."] }.
+`;
+        let prompt = buildPrompt();
+
+        if (env.GROQ) {
+          try {
+            const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${env.GROQ}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                model: 'openai/gpt-oss-20b',
+                temperature: 0.85,
+                response_format: { type: 'json_object' },
+                messages: [
+                  { role: 'system', content: SYSTEM_RULES },
+                  { role: 'user', content: prompt },
+                ],
+              }),
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!groqRes.ok) {
+              const errBody = await groqRes.text();
+              throw new Error(`Groq HTTP ${groqRes.status}: ${errBody.slice(0, 200)}`);
+            }
+            const data = await groqRes.json() as any;
+            const parsed = JSON.parse(data.choices[0].message.content);
+            if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
+              return json({ topics: parsed.topics.slice(0, 4), source: 'groq-active' });
+            }
+            throw new Error('Groq response did not contain a topics array');
+          } catch (err: any) {
+            groqError = err?.message || String(err);
+          }
+        }
+
         try {
           const rssRes = await fetch(rssUrl, {
             headers: {
               'User-Agent': 'Mozilla/5.0 (compatible; YazoobluBot/1.0)',
               'Accept': 'application/rss+xml, application/xml, text/xml, */*',
             },
+            signal: AbortSignal.timeout(3000),
           });
           if (!rssRes.ok) throw new Error(`RSS HTTP ${rssRes.status}`);
           const rssXml = await rssRes.text();
@@ -1523,40 +1591,11 @@ Generate a complete production package conforming strictly to this JSON schema:
           return json({
             topics: rssHeadlines.slice(0, 4),
             source: 'google-news-rss',
+            groqError: groqError || undefined,
           });
         }
 
-        const forbiddenWords = [
-          ...new Set([...UNIVERSAL_FORBIDDEN_WORDS, ...(brand.forbiddenWords || [])]),
-        ];
-        const prompt = `
-You are the Assignment Editor for ${brand.name}. Produce exactly 4 original, urgent, publication-grade magazine titles.
-Brand archetype: ${brand.archetype}
-Brand voice and rhetorical posture: ${brand.posture}
-Brand constraints: ${brand.negativeConstraints}
-Mandatory brand lexicon: ${Array.isArray(brand.lexicon) ? brand.lexicon.join(', ') : ''}
-Forbidden Words (NEVER use in titles): ${forbiddenWords.join(', ')}
-Target Audience: ${audience || brand.audiences?.[0]}
-${activeColumn ? `Match this magazine column precisely:
-Column name: ${activeColumn.name}
-Columnist: ${activeColumn.author || ''}
-Subtitle: ${activeColumn.subtitle || ''}
-Description: ${activeColumn.description || ''}
-Lexicon anchors: ${Array.isArray(activeColumn.lexiconAnchors) ? activeColumn.lexiconAnchors.join(', ') : ''}
-` : ''}
-
-Use each distinct editorial lens exactly once, in this order:
-1. Field Dispatch / Profile
-2. Contrarian Take
-3. Deep Craft / Mechanics or Economics
-4. Stakes / Legacy
-${rssHeadlines.length > 0 ? `Editorial friction / live context:
-${rssHeadlines.map((headline) => `- ${headline}`).join('\n')}
-Treat these headlines as context for fresh angles. Do NOT summarize them, parrot them verbatim, or use constructions like "What [headline] means for...".
-` : ''}
-Use Google Search to find current developments relevant to ${activeColumn ? `"${activeColumn.name}"` : brand.name}. Titles must be original, publication-grade, and aligned with the column and brand voice.
-Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...", "...", "...", "..."] }.
-`;
+        prompt = buildPrompt();
 
         if (aiClient) {
   const parseGeminiTopics = (response: any): string[] => {
@@ -1604,39 +1643,6 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
           }
         }
 
-        if (env.GROQ) {
-          try {
-            const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${env.GROQ}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                model: 'openai/gpt-oss-20b',
-                temperature: 0.85,
-                response_format: { type: 'json_object' },
-                messages: [
-                  { role: 'system', content: SYSTEM_RULES },
-                  { role: 'user', content: prompt },
-                ],
-              }),
-            });
-            if (!groqRes.ok) {
-              const errBody = await groqRes.text();
-              throw new Error(`Groq HTTP ${groqRes.status}: ${errBody.slice(0, 200)}`);
-            }
-            const data = await groqRes.json() as any;
-            const parsed = JSON.parse(data.choices[0].message.content);
-            if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
-              return json({ topics: parsed.topics.slice(0, 4), source: 'groq-active' });
-            }
-            throw new Error('Groq response did not contain a topics array');
-          } catch (err: any) {
-            groqError = err?.message || String(err);
-          }
-        }
-
         if (activeColumn) {
           const colAnchor =
             (Array.isArray(activeColumn.lexiconAnchors) && activeColumn.lexiconAnchors[0]) ||
@@ -1674,6 +1680,8 @@ Return valid JSON only, with exactly 4 titles in this shape: { "topics": ["...",
           ],
           source: 'studio-autonomous-engine',
           debugError: rssError || undefined,
+          geminiError: geminiError || undefined,
+          groqError: groqError || undefined,
         });
       }
 
